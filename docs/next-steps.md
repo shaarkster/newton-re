@@ -85,8 +85,9 @@ Left:
 - **Tried against the owner's real accounts on the Move**, by hand only.
 - **The ESP32 source list** (`src/host/esp32/main/newton_sources.cmake`)
   regenerated with `tools/tdeck/idf_sources.py`, to take in
-  `host/HostMailNatives.cpp`, `comms/host/mail/HostMail.cpp` and
-  `MailMessage.cpp`: until then that build does not link.
+  `host/HostMailNatives.cpp`, `comms/host/mail/HostMail.cpp`,
+  `HostMailKey.cpp` and `MailMessage.cpp`, `print/host/tls/HostSeal.cpp` and
+  `stores/flash/host/HostWipe.cpp`: until then that build does not link.
 - **Android**: the Boox's build has TLS since 2026-12-13 (branch boox_all) and
   trusts the mail servers' certificates; an account on it is still to be tried
   by the owner.
