@@ -81,7 +81,7 @@ main()
 	EXPECT(!ReaderWordRescues(&answer));
 
 	// on and off
-	static const SWordReader reader = { "x", "X", Use, nullptr, nullptr, nullptr };
+	static const SWordReader reader = { "x", "X", Use, nullptr, nullptr, nullptr, nullptr };
 	UseHostWordReader(true);
 	EXPECT(!UsingHostWordReader());			// there is none
 	UseHostWordReader(false);

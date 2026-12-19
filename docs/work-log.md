@@ -76,6 +76,22 @@ bugs and ROM bugs found on the way.
   (version 2) now carries everything the entry holds: the times, the
   device and each word's bounds too.
 
+## 2026-12-17: Our own handwriting reader watching beside Rosetta
+
+- `recognition/InkReader.cpp`: the project's own reader of handwritten words
+  (an LSTM network read in C++, a beam search over a word list), the same
+  answers as the Python it was trained in on 161 words, ~9 ms a word on the
+  laptop and ~66 ms on the reMarkable Move.  `readink` runs it on stroke files.
+- `host/HostInkReader.cpp`: it as the host's word reader, one that only
+  watches (`SWordReader::fLog`): each word Rosetta reads is read again on a
+  thread of its own and both readings are logged; Rosetta's stands.  Its
+  files are not in the repository (`docs/recognition/ink-reader.md`).
+- Found on the way: a static condition variable that a detached thread
+  still waits on hangs newton at exit (glibc's `pthread_cond_destroy` waits
+  for its waiters).  The reader's are never destroyed.
+- ctest `host.NewtonInkReader`, registered when `NEWTON_INKREADER_FILES`
+  names the files.
+
 ## 2026-12-17: choosing better among Rosetta's guesses
 
 - `recognition/WordChooser`: of the readings Rosetta gives for a word, and the

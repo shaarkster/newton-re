@@ -256,7 +256,7 @@ add_custom_command(
     VERBATIM)
 add_executable(newton newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
-               ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp
+               ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp HostInkReader.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
                HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
 target_link_libraries(newton PRIVATE newt host_views host_window hal_host_sound hal_timers hal_host_serial)
@@ -280,7 +280,7 @@ if(ANDROID)
     add_library(newton_android SHARED
                 newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
-                ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp
+                ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp HostInkReader.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
                 HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
     set_target_properties(newton_android PROPERTIES OUTPUT_NAME newton)
@@ -1686,6 +1686,20 @@ set_tests_properties(host.NewtonWordChooser PROPERTIES TIMEOUT 300
                      ENVIRONMENT "NEWTON_TRACE_ROSETTA=1"
                      PASS_REGULAR_EXPRESSION "chooser: [0-9]+ ms: \"to\" kept \"to\" after \"<s>\".*wordchooser: done, 0 failed"
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+
+# our own handwriting reader watching beside Rosetta (host/HostInkReader.h,
+# docs/recognition/ink-reader.md): "to" written, both readings logged.  The
+# reader's network is not in the repository, so the test is there only when
+# NEWTON_INKREADER_FILES names a folder with its model.bin and words.tsv.
+set(NEWTON_INKREADER_FILES "" CACHE PATH "a folder with our handwriting reader's model.bin and words.tsv (host.NewtonInkReader)")
+if(NEWTON_INKREADER_FILES AND EXISTS "${NEWTON_INKREADER_FILES}/model.bin" AND EXISTS "${NEWTON_INKREADER_FILES}/words.tsv")
+    add_test(NAME host.NewtonInkReader COMMAND newton --display 320x480 --headless 200
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/inkreader.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(host.NewtonInkReader PROPERTIES TIMEOUT 300
+                         ENVIRONMENT "NEWTON_INKREADER=${NEWTON_INKREADER_FILES}"
+                         PASS_REGULAR_EXPRESSION "Ours read [0-9]+ strokes as \"to\".*Rosetta \"to\": logged"
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+endif()
 
 # "ton" and "to" written with the pen and read by Rosetta, the second at the first's caret (demo/write.ns)
 # the host's handwriting engines chosen in the Handwriting Recognition slip

@@ -73,6 +73,11 @@ struct SWordReader
 	bool		(*fAsk)(const WordReaderPoint* points, const long* counts, long strokes);
 	int			(*fAnswer)(WordReaderAnswer* answer);
 	void		(*fGiveUp)(void);		// nil for nothing to do
+	// A reader that only watches: given the word's strokes and Rosetta's
+	// reading, it reads them in its own time and logs both
+	// ("reader: ... ; Rosetta ...: logged"), and Rosetta's stands, the writer
+	// not kept waiting.  nil for one whose readings are used (fAsk).
+	void		(*fLog)(const WordReaderPoint* points, const long* counts, long strokes, const char* rosetta);
 };
 
 void				SetHostWordReader(const SWordReader* reader);	// the one this host has; nil for none

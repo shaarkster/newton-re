@@ -273,8 +273,9 @@ set(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp)
 set(NAME gHostWordEnginesSource)
 include(${NEWTON_SRC}/cmake/EmbedText.cmake)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${INPUT})
-target_sources(${COMPONENT_LIB} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp ${NEWTON_SRC}/host/HostWordEngines.cpp)
-set_source_files_properties(${NEWTON_SRC}/host/HostWordEngines.cpp PROPERTIES COMPILE_OPTIONS "${all_quoted};-iquote${NEWTON_SRC}/host")
+target_sources(${COMPONENT_LIB} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp ${NEWTON_SRC}/host/HostWordEngines.cpp
+    ${NEWTON_SRC}/host/HostInkReader.cpp)		# (our own reader, which it offers where its files are: none on the board)
+set_source_files_properties(${NEWTON_SRC}/host/HostWordEngines.cpp ${NEWTON_SRC}/host/HostInkReader.cpp PROPERTIES COMPILE_OPTIONS "${all_quoted};-iquote${NEWTON_SRC}/host")
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE forQ=1 NDEBUG)
 target_compile_options(${COMPONENT_LIB} PRIVATE

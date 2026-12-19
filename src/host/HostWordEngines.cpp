@@ -11,6 +11,7 @@
 #include "WordChooser.h"
 #include "WordReader.h"
 #include "RecogTrace.h"
+#include "HostInkReader.h"
 #include <stdlib.h>
 #include <string.h>
 #ifdef __ANDROID__
@@ -51,7 +52,7 @@ TestAnswer(WordReaderAnswer* answer)
 	return kWordReaderAnswered;
 }
 
-static const SWordReader kTestReader = { "Test", "Use the test reader", nil, TestAsk, TestAnswer, nil };
+static const SWordReader kTestReader = { "Test", "Use the test reader", nil, TestAsk, TestAnswer, nil, nil };
 
 
 static void
@@ -64,6 +65,9 @@ FindWordReader(void)
 	else if (HostWordReader() == nil)
 		SetHostWordReader(HostBooxReader());
 #endif
+	// (our own, which only watches for now, where no other reader is)
+	if (HostWordReader() == nil)
+		SetHostWordReader(HostInkReader());
 }
 
 

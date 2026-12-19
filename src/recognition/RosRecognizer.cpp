@@ -161,9 +161,17 @@ AskWordReader(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* scor
 		counts[i] = n;
 	}
 
-	double start = RecogTraceMs();
-	answer->fCount = 0;
 	const SWordReader* reader = HostWordReader();
+	answer->fCount = 0;
+	if (reader->fLog != nil)
+	{
+		// (a reader that only watches: Rosetta's reading stands)
+		reader->fLog(points, counts, (long) strokes, count > 0 ? words[0] : "");
+		free(points);
+		free(counts);
+		return false;
+	}
+	double start = RecogTraceMs();
 	int state = reader->fAsk(points, counts, (long) strokes) ? kWordReaderWaiting : kWordReaderNothing;
 	free(points);
 	free(counts);

@@ -1,0 +1,33 @@
+// Our own handwriting reader (host/HostInkReader.h) watching beside Rosetta:
+// "to" written with the pen in the Notepad with the reader on; Rosetta's
+// reading stands, and the reader's is logged beside it on the standard error
+// ("reader: ... Ours read 2 strokes as "to" ...; Rosetta "to": logged"),
+// which the ctest looks for.  Needs the reader's files (NEWTON_INKREADER):
+// the test is registered only when NEWTON_INKREADER_FILES names them.
+
+HostInclude("common.ns");			// waitFor, walkSetup
+HostInclude("penhelpers.ns");		// penWriteWord
+
+irName := [2, 0, 45, 34, 14, 37];			// "Daniel" in ADB key codes
+
+irCount := func(v, word)
+  begin
+    local n := 0;
+    if BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text) and StrPos(v.text, word, 0) then n := 1;
+    foreach child in v:ChildViewFrames() do n := n + call irCount with (child, word);
+    n;
+  end;
+
+call walkSetup with (irName, func() begin
+  SetUserConfig('hostWordReader, true);
+  HostUseWordReader(true);
+  call penWriteWord with ("to", 60, 200);
+  IdleStrokes();
+  call waitFor with ("inkreader: Rosetta's word", func() call irCount with (GetRoot(), "to") >= 1, func() begin
+    // (the reader answers on its own thread: a moment for its line)
+    AddDelayedCall(func() begin
+      Print("inkreader: done");
+      HostQuit();
+    end, [], 1000);
+  end, 30);
+end);

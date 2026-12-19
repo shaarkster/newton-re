@@ -21,6 +21,9 @@ OUT/ then holds
                                  --old-appload for an earlier one), the pen
                                  read directly
     icon.png                     the launcher's icon (tools/remarkable/icon.py)
+    inkreader/                   with --inkreader: our own handwriting reader's
+                                 network and words (not in the repository:
+                                 docs/recognition/ink-reader.md)
 
 With --direct newton drives the panel itself (the Paper Pro Move;
 docs/host-remarkable.md, "The panel without AppLoad"): "Fast screen" on
@@ -108,6 +111,8 @@ def main():
                              "NEWTON_RM_ORIENTATION says otherwise")
     parser.add_argument("--direct", action="store_true",
                         help="newton drives the panel itself, with xochitl and AppLoad stopped while it runs (the Move)")
+    parser.add_argument("--inkreader", metavar="FOLDER",
+                        help="our own handwriting reader's model.bin and words.tsv, put in inkreader/")
     parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
                         help="an environment variable for newton (the window's NEWTON_RM_* settings, docs/host-remarkable.md)")
     args = parser.parse_args()
@@ -115,6 +120,10 @@ def main():
     shutil.copy(args.newton, os.path.join(args.out, "newton"))
     shutil.copy(args.objects, os.path.join(args.out, "romsrc-objects.bin"))
     shutil.copy(WORDS, os.path.join(args.out, "english-words.bin"))
+    if args.inkreader:
+        os.makedirs(os.path.join(args.out, "inkreader"), exist_ok=True)
+        for name in ("model.bin", "words.tsv"):
+            shutil.copy(os.path.join(args.inkreader, name), os.path.join(args.out, "inkreader", name))
     with open(os.path.join(args.out, "run.sh"), "w", newline="\n") as f:
         script = RUN_SH
         if args.direct:
