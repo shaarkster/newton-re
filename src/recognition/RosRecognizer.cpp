@@ -102,6 +102,7 @@ RosTracing(void)
 // HOST ONLY (WordReader.h): what the area in force expects, as
 // AreaInfoConfigure made it of the field's input mask
 static unsigned int	gReaderAreaFlags = 0;
+static Boolean		gReaderPassword = false;	// ... and whether it is a password's
 
 // Whether words are written in the area: the field takes characters
 // (vCharsAllowed, 0x1000) or letters (vLettersAllowed, 0x4000), or is one
@@ -124,6 +125,9 @@ AskWordReader(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* scor
 			  WordReaderAnswer* answer)
 {
 	if (!UsingHostWordReader() || !AreaTakesWords())
+		return false;
+	// a reader that only watches logs every word: never a password's
+	if (HostWordReader()->fLog != nil && (gReaderPassword || CaretInPassword()))
 		return false;
 	// what Rosetta leaves as ink stays ink unless the reader finds a word there
 	Boolean ink = count == 0 || scores[0] >= kWordReaderInkScore;
@@ -725,6 +729,7 @@ TRosRecognizer::AreaInfoFillDefaults(Handle info)
 	for (long i = 0; i < 8; i++)
 		area->fSymbolSet[i] = 0xffffffff;		// every character
 	area->fLetterSpace = 5;
+	area->fPassword = false;					// HOST ONLY
 	for (long i = 0; i < 5; i++)
 		area->fMap[i][0] = -1;					// nothing read as anything else
 }
@@ -747,8 +752,11 @@ TRosRecognizer::AreaInfoConfigure(Handle info, RefArg config)
 	ULong mask = (ULong) RINT(RefVar(GetVariable(config, RSSYMinputmask, nil, false)));
 	long customs = CountCustomDictionaries(config);
 
+	Boolean password = NOTNIL(GetFrameSlot(config, RefVar(Intern((char*) "passwordLine"))));	// HOST ONLY (MakeArea)
+
 	HLock(info);
 	RosettaAreaInfo* area = (RosettaAreaInfo*) *info;
+	area->fPassword = password;
 
 	// the dictionaries this locale would rather the engine read by
 	// itself than be handed
@@ -949,6 +957,7 @@ TRosRecognizer::AreaInfoSetParameters(Handle info)
 	NewtonErr set = RosettaSetArea(area);
 	fLabel = area->fLabel;
 	gReaderAreaFlags = area->fFlags;		// HOST ONLY
+	gReaderPassword = area->fPassword;		// HOST ONLY
 	HUnlock(info);
 	if (set != noErr || values != noErr || classified != noErr)
 		Throw(exAbort, nil, nil);

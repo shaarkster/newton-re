@@ -39,11 +39,13 @@ struct InkReaderWord
 struct InkReaderModel;
 struct InkReaderWords;
 
-InkReaderModel*	LoadInkReaderModel(const char* path);		// nil when it cannot be read
+InkReaderModel*	LoadInkReaderModel(const char* path);		// nil when it cannot be read, or is damaged
 void			FreeInkReaderModel(InkReaderModel* model);
 
 // The words it may read: "word<TAB>bonus" lines, in small letters, the bonus
-// (a natural logarithm) for a common word
+// (a natural logarithm) for a common word, "word" alone for one of none; then
+// "<TAB>count", how many there were, by which a list cut short is known.  nil
+// when it cannot be read, or any line is something else
 InkReaderWords*	LoadInkReaderWords(const char* path);
 void			FreeInkReaderWords(InkReaderWords* words);
 

@@ -23,6 +23,7 @@ const double	kSymbolCost			= 1;		// a figure or a mark of what has no letter at 
 											// 1 found on the owner's writing (0.5 reads "do" as "/O")
 const double	kNever				= -1e30;
 const long		kMostFrames			= 4000;
+const double	kMostBonus			= 100;		// (a word's: the ones in use are up to 4.5)
 
 struct InkReaderModel
 {
@@ -67,10 +68,14 @@ LoadInkReaderModel(const char* path)
 		model->fWeights = (float*) malloc(count * sizeof(float));
 		ok = model->fWeights != nullptr && fread(model->fAlphabet, 1, (size_t) model->fLetters, f) == (size_t) model->fLetters
 		  && fread(model->fWeights, sizeof(float), count, f) == count && fgetc(f) == EOF;
+		// (the letters are printed into a log, and each has one place)
+		for (long i = 0; ok && i < model->fLetters; i++)
+			ok = model->fAlphabet[i] >= ' ' && model->fAlphabet[i] <= '~' && memchr(model->fAlphabet, model->fAlphabet[i], (size_t) i) == nullptr;
 		for (size_t i = 0; ok && i < count; i++)
 		{
 			uint32_t bits = Long((const uint8_t*) &model->fWeights[i]);
 			memcpy(&model->fWeights[i], &bits, sizeof(bits));
+			ok = isfinite(model->fWeights[i]);
 		}
 	}
 	fclose(f);
@@ -137,7 +142,8 @@ RunLayer(const float* weights, const float* in, long inputs, long hidden, long f
 
 // The ink as the moves the network reads: its height is made 1, each
 // stroke is cut into steps of a twentieth of that, and a move is how far
-// right, how far down, and whether it starts a stroke.  nil when there is none.
+// right, how far down, and whether it starts a stroke.  nil when there is
+// none, or more than a word could have.
 static float*
 InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* outFrames)
 {
@@ -146,6 +152,9 @@ InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* o
 		total += counts[s];
 	if (total == 0)
 		return nullptr;
+	for (long i = 0; i < total; i++)
+		if (!isfinite(points[i].fX) || !isfinite(points[i].fY))
+			return nullptr;
 	double left = points[0].fX, right = left, top = points[0].fY, bottom = top;
 	for (long i = 0; i < total; i++)
 	{
@@ -173,6 +182,8 @@ InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* o
 			double length = 0;
 			for (long i = 1; i < counts[s]; i++)
 				length += hypot((p[i].fX - p[i - 1].fX) / height, (p[i].fY - p[i - 1].fY) / height);
+			if (length * kPointsPerHeight > kMostFrames)
+				return nullptr;		// (in the first pass, so nothing is made yet)
 			const long steps = length > 0 ? std::max(2L, (long) ceil(length * kPointsPerHeight)) : 1;
 			if (pass == 0)
 			{
@@ -231,7 +242,8 @@ InkLetterChances(const InkReaderModel* model, const InkReaderPoint* points, cons
 	float* b = (float*) malloc((size_t) (n * 2 * h) * sizeof(float));
 	float* work = (float*) malloc((size_t) (6 * h) * sizeof(float));
 	float* chances = (float*) malloc((size_t) (n * letters) * sizeof(float));
-	if (a != nullptr && b != nullptr && work != nullptr && chances != nullptr)
+	bool ok = a != nullptr && b != nullptr && work != nullptr && chances != nullptr;
+	if (ok)
 	{
 		const float* weights = model->fWeights;
 		for (long layer = 0; layer < model->fLayers; layer++)
@@ -244,7 +256,7 @@ InkLetterChances(const InkReaderModel* model, const InkReaderPoint* points, cons
 			in = a;
 			std::swap(a, b);
 		}
-		for (long t = 0; t < n; t++)
+		for (long t = 0; ok && t < n; t++)
 		{
 			float* row = chances + t * letters;
 			memcpy(row, weights + 2 * h * letters, (size_t) letters * sizeof(float));
@@ -256,12 +268,13 @@ InkLetterChances(const InkReaderModel* model, const InkReaderPoint* points, cons
 			double sum = 0;
 			for (long i = 0; i < letters; i++)
 				sum += exp((double) (row[i] - most));
+			ok = isfinite(sum);		// (weights too big to multiply)
 			const float all = most + (float) log(sum);
 			for (long i = 0; i < letters; i++)
 				row[i] -= all;
 		}
 	}
-	else
+	if (!ok)
 	{
 		free(chances);
 		chances = nullptr;
@@ -349,16 +362,39 @@ LoadInkReaderWords(const char* path)
 		words->fNodes = (WordNode*) calloc((size_t) words->fRoom, sizeof(WordNode));
 	}
 	bool ok = words != nullptr && words->fNodes != nullptr;
-	char line[256];
+	// (anything that is not such a line, and the file is damaged: a list that
+	// is partly wrong would only read worse, and nobody would know why)
+	bool whole = false;
+	long count = 0;
+	char line[kInkReaderMaxLength + 32];
 	while (ok && fgets(line, sizeof(line), f) != nullptr)
 	{
-		line[strcspn(line, "\r\n")] = 0;
+		char* end = strchr(line, '\n');
+		ok = end != nullptr && !whole;
+		if (!ok)
+			break;
+		*end = 0;
+		double number = 0;
 		char* tab = strchr(line, '\t');
 		if (tab != nullptr)
+		{
 			*tab = 0;
-		if (line[0] != 0 && strlen(line) < (size_t) kInkReaderMaxLength - 4)
-			ok = AddWord(words, line, tab != nullptr ? (float) atof(tab + 1) : 0);
+			number = strtod(tab + 1, &end);
+			ok = end != tab + 1 && *end == 0;
+		}
+		if (line[0] == 0)
+		{
+			// the last line: how many words there were
+			whole = true;
+			ok = ok && tab != nullptr && count > 0 && number == count;
+			continue;
+		}
+		for (const char* p = line; ok && *p != 0; p++)
+			ok = *p >= ' ' && *p <= '~' && !(*p >= 'A' && *p <= 'Z');
+		ok = ok && strlen(line) < (size_t) kInkReaderMaxLength - 4 && fabs(number) <= kMostBonus && AddWord(words, line, (float) number);
+		count++;
 	}
+	ok = ok && whole && !ferror(f);
 	fclose(f);
 	if (!ok)
 	{

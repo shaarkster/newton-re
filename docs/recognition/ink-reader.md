@@ -29,9 +29,19 @@ touches no object heap, so it can run on a thread of its own.
   network so far was trained on the BRUSH set of handwriting, which is for
   non-commercial use only, so no trained network goes into the repository.
 - `words.tsv`: the words it may read, a `word<TAB>bonus` line each, the bonus
-  the natural logarithm of a frequent word's advantage.  The one in use was
-  made outside the repository from the Newton's own word lists
-  (`romsrc/lexicons`).  NOT YET: a tool in this repository that makes it.
+  the natural logarithm of a frequent word's advantage (`word` alone has
+  none), and at the end `<TAB>count`, how many words there are.
+  `tools/recognition/inkreader_words.py` writes it from such lines.  The
+  words in use were put together outside the repository from the Newton's own
+  word lists (`romsrc/lexicons`).  NOT YET: a tool in this repository that
+  does that.
+
+A damaged file is refused whole and the reader stays off, with a line on the
+standard error naming the file: a network of the wrong length or with a
+number that is none, a word list cut short or with a line that is something
+else (one partly right would only read worse, and nobody would know why).
+(Not found: a number in the network changed to another number.)
+A word list from before 2026-12-19 has no count: give it to the tool.
 
 newton looks for them in the folder `NEWTON_INKREADER` names, else in
 `inkreader/` beside the newton program.  Without them there is no reader.
@@ -51,6 +61,12 @@ error (newton.log on the reMarkable), whatever "Log handwriting" says:
 
     reader: 4617514 ms: Ours read 3 strokes as "to" "To" "Ho" "ta" "lo"; Rosetta "to": logged, 11 ms (asked 11 ms before)
 
+A password is not logged: nothing written in a view with a `passwordLine`
+slot, its own or that of a view it is in (as the mail account's lines have),
+nor anything while the caret is in one (`IsPasswordView`,
+`recognition/Areas.cpp`).  "Log handwriting", which is for finding faults,
+still logs what Rosetta reads there.
+
 With "Log handwriting" on, Rosetta's own lines and the word chooser's are
 beside it, by the same clock.
 
@@ -65,9 +81,14 @@ waits for its waiters, so a static one hung newton at exit.
   `-` for the words reads letter by letter; `--chances` prints the letters'
   chances.  A `.strokes` file has a line for each point, `x y ms flag`, flag
   0 the pen down.
-- ctest `host.NewtonInkReader` (`src/host/demo/inkreader.ns`): "to" written
-  with the reader on, both readings logged.  Registered only when the CMake
-  cache's `NEWTON_INKREADER_FILES` names a folder with the two files.
+- ctest `recognition.InkReader`: a tiny network made in the test, which reads
+  an "o" for each stroke: what it reads and scores, odd ink (none, a point
+  that is no number, too much) and damaged files of both kinds.
+- ctest `host.NewtonInkReader` (`src/host/demo/inkreader.ns`), with that tiny
+  network: "to" written with the reader on, both readings logged; "not"
+  written in a password line, not logged.  `host.NewtonInkReader.real` is the
+  same with the real one, registered only when the CMake cache's
+  `NEWTON_INKREADER_FILES` names a folder with the two files.
 
 ## How it compares so far
 

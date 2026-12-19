@@ -8,6 +8,7 @@
 #include <thread>				// before anything else: a C header first upsets libc++'s locale support
 #include <mutex>
 #include <condition_variable>
+#include <system_error>
 
 #include "HostInkReader.h"
 #include "InkReader.h"
@@ -146,14 +147,31 @@ InkUse(bool on)
 		snprintf(path, sizeof(path), "%swords.tsv", gDir);
 		gWords = gModel != nullptr ? LoadInkReaderWords(path) : nullptr;
 		if (gModel == nullptr || gWords == nullptr)
-			fprintf(stderr, "[host] our handwriting reader: the files in %s could not be read\n", gDir);
+		{
+			fprintf(stderr, "[host] our handwriting reader: %s%s could not be read, or is damaged: it stays off\n", gDir,
+					gModel == nullptr ? "model.bin" : "words.tsv");
+			FreeInkReaderModel(gModel);		// (so that both are tried again when next turned on)
+			gModel = nullptr;
+		}
 		else
 			fprintf(stderr, "[host] our handwriting reader: %s, logging beside Rosetta\n", gDir);
 	}
 	if (gModel != nullptr && gWords != nullptr && !gStarted)
 	{
-		gStarted = true;
+#if defined(__cpp_exceptions)
+		try
+		{
+			std::thread(Reader).detach();
+			gStarted = true;
+		}
+		catch (const std::system_error&)
+		{
+			fprintf(stderr, "[host] our handwriting reader: no thread for it: it stays off\n");
+		}
+#else
 		std::thread(Reader).detach();
+		gStarted = true;
+#endif
 	}
 }
 

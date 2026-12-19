@@ -92,3 +92,17 @@ python3 tools/recognition/wordcounts.py eng_sentences.tsv.bz2 -o src/recognition
 ```
 
 Python 3 only, no packages.
+
+## `inkreader_words.py` - our own handwriting reader's word list
+
+**Purpose.**  Writes `words.tsv` as `src/recognition/InkReader.cpp` reads it
+(`docs/recognition/ink-reader.md`): checked, without bonuses of nothing, and
+ended by the number of words, by which a list cut short is known.
+
+**Input.**  A file of `word<TAB>bonus` lines (`word` alone: no bonus); a list
+it wrote before may be given again.  **Output.**  The list; the number of
+words and bytes are printed.
+
+```sh
+python3 tools/recognition/inkreader_words.py words.txt -o words.tsv
+```

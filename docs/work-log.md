@@ -9,6 +9,20 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-19: The ink reader made safer
+
+- A word written in a password line was logged by "Log our own reader's
+  words": a view with a `passwordLine` slot, or the caret in one, is now left
+  out (`IsPasswordView`, `recognition/Areas.cpp`).
+- Damaged `model.bin` and `words.tsv` are refused, and which one is said; a
+  list cut short is known by its last line, the count
+  (`tools/recognition/inkreader_words.py` writes it, and leaves out bonuses
+  of nothing: 928 KB became 635).  Points that are no numbers, and strokes
+  far too long, read as nothing; a thread that cannot start no longer stops
+  newton.  The same readings and scores as before on 192 recorded pieces.
+- ctest `recognition.InkReader`, a tiny network made in the test;
+  `host.NewtonInkReader` uses it, so it runs without the real one's files.
+
 ## 2026-12-19: The Android application's files
 
 - An update of the application could go on booting from the old object
