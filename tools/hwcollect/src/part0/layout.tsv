@@ -1,0 +1,3 @@
+# the objects area (romsrc.py: laid out afresh on build); the part frame first
+area	1000000	0	bf	4
+1000000	part	41	gc=1

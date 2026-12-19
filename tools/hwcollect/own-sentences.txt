@@ -1,0 +1,163 @@
+# Sentences written for the collection package (newton-re, 2026-12-17),
+# shared under CC BY 4.0 with the writing; makeprompts.py takes them all.
+The quick brown fox jumps over the lazy dog.
+Pack my box with five dozen liquor jugs.
+How vexingly quick daft zebras jump!
+Sphinx of black quartz, judge my vow.
+The five boxing wizards jump quickly.
+Call Maria back before noon on Tuesday.
+Meet Jack at the station at 4:15 pm.
+Buy milk, eggs, bread and a jar of honey.
+My new phone number is 555-0142.
+The meeting moved to Friday, June 12.
+Remember to water the tomato plants.
+It rained all night, so the river is high.
+Please bring two copies of the report.
+Lunch with Sam and Priya at the corner cafe.
+Pay the electric bill by the 20th.
+We drove north for nearly three hours.
+She keeps her keys in a small blue box.
+The library closes at 6 on Saturdays.
+Order 12 pencils, 3 rulers and a stapler.
+Ask the doctor about the knee exercises.
+A warm breeze came in from the bay.
+Dinner at 7:30, table for four.
+Total so far: $48.75 for the week.
+The train to Boston leaves at 9:05.
+Write a thank-you note to Aunt Grace.
+Is the parcel from Quebec here yet?
+Room 214, second floor, past the lifts.
+Book flights for the 3rd and the 17th.
+Jazz played softly in the quiet hall.
+Our zip code is 02139, not 02138.
+Every winter the lake freezes over.
+Fix the squeaky hinge on the back door.
+Halfway up the hill we stopped to rest.
+Kim said the exam was quite easy.
+Change the oil after 5,000 miles.
+The kettle whistled and woke the cat.
+Gift ideas: a scarf, a book, or a plant.
+Do you know the way to the old mill?
+Visit 18 Elm Street after work.
+The puzzle took us almost an hour.
+Notes from today: budget, hiring, office move.
+Next dentist visit is March 4 at 10 am.
+A dozen yellow roses for the party.
+The kids built a fort out of boxes.
+Send the invoice to accounts@example.com.
+He jogged along the beach at dawn.
+Her flight lands at 11:40 tonight.
+Borrow a ladder from the Johnsons.
+The museum opens again in August.
+We need 6 chairs and 2 more tables.
+Clouds rolled in over the mountains.
+Rent is due on the first of the month.
+Pick up the photos from the shop.
+Zoe played the violin at the concert.
+Can we move our call to 3 pm?
+The recipe needs a pinch of salt.
+Fred's birthday is October 9.
+Quiet please: exams in progress.
+Weekly goals: read, walk, sleep early.
+The bus was late again this morning.
+Taxes: gather receipts by April.
+My locker code is 7 - 21 - 34.
+A fox crossed the road in front of us.
+Plant the bulbs before the first frost.
+Thanks for the lovely flowers!
+Who left the window open all night?
+Check the tire pressure: 32 psi.
+Bring sunscreen, hats and water.
+The old clock still keeps good time.
+Grandpa told us stories by the fire.
+Print the tickets before we leave.
+Five apples cost $2.50 at the market.
+The chess club meets on Wednesdays.
+Wrap the vase in plenty of paper.
+I'll be home by half past eight.
+Draft the agenda for Monday's meeting.
+The baby finally fell asleep.
+Copy the files to the backup drive.
+Mix the paint until it is smooth.
+Exit 23 is about 14 miles away.
+Jenny's new address is 9 Oak Lane.
+Hot soup on a cold day is a treat.
+Return the library books on Thursday.
+Practice the piano for twenty minutes.
+The garden gate needs a new latch.
+Quick question: did you get my email?
+Leaves turned red and gold in October.
+Ask Ben whether the van is free.
+Our team won the match 3 to 1.
+Keep the receipt for the warranty.
+The wind howled around the cabin.
+Schedule: gym 6 am, work 9 to 5.
+Vote early; the polls close at 8.
+Make sure the oven is switched off.
+The owl hooted twice and flew away.
+Lily wants a puppy for her birthday.
+Rehearsal starts promptly at noon.
+Write down the plate number: KXJ 482.
+The jam jar is on the top shelf.
+I owe Tom $15 for the concert.
+Snow is expected late on Sunday.
+Sort the mail and file the bills.
+A rainbow appeared after the storm.
+Remind me to call the plumber.
+Gate B7, boarding at 2:25.
+The violin case is in the hallway.
+Check in at the front desk first.
+Bake two loaves for the bake sale.
+We camped beside a quiet stream.
+Her email said "see you soon!"
+Turn left at the second traffic light.
+Weigh the flour: 250 grams.
+The prize went to the youngest player.
+Feed the fish once a day, not more.
+Quarterly report due on July 1.
+Max fixed the bike chain in a minute.
+Meet at the north entrance of the park.
+The coffee here is strong but good.
+Text Olivia when you get there.
+Did anyone see my reading glasses?
+Water boils at 100 degrees Celsius.
+Pancakes for breakfast on Saturday.
+The fog lifted by mid-morning.
+Ring the bell twice if no one answers.
+Size 9 shoes, brown, with laces.
+Jot down ideas for the next project.
+Lock the shed and bring in the hose.
+Visiting hours are 2 to 4 daily.
+A squirrel buried nuts in the lawn.
+Cancel the newspaper while we travel.
+The quiz has 25 short questions.
+Ella hummed a tune while she worked.
+Fill the tank before the long drive.
+Your package will arrive in 3 days.
+Wednesday: haircut at 1:45.
+The bridge was closed for repairs.
+Put the extra blankets in the closet.
+Uncle Joe sends his best wishes.
+Exactly how far is the next town?
+Wipe the table and stack the plates.
+We saw seven deer near the woods.
+Dial 0 for the operator.
+The parade starts on Main Street.
+Hang the picture a little higher.
+Zip the bag so nothing falls out.
+Mail the letter before 5 pm.
+The joke made everyone laugh.
+Count the votes again, just in case.
+Price per kilo: $3.20.
+Kayaks can be rented by the hour.
+Bring a jacket; it gets cold at night.
+Thursday 8:00 - staff breakfast.
+The fridge is almost empty.
+Quinn, Rosa and Yuki are coming too.
+Leave the spare key with a neighbour.
+Hand in the forms by next week.
+The orchestra tuned their instruments.
+Ask for a window seat if you can.
+Item 4: approve the new budget.
+The little dog barked at the mailman.
+I think it will be sunny tomorrow.

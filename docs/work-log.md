@@ -9,6 +9,47 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-18: A package that collects handwriting
+
+- `tools/hwcollect/`: `HWCollect.pkg` ("Writing Collector" in Extras) asks the
+  writer to agree to share it under CC BY 4.0, to say which hand, print or cursive and pen
+  or mouse, then to copy out sentences (`prompts.txt`, 161, written for
+  it); each sentence's ink is kept in the soup `HWCollect:newtonre`, and
+  on a newton-re build printed into the log for `fromlog.py`.  It uses
+  only NewtonOS 2.x, so the same package is for MessagePads and Einstein.
+- The first package of ours written from source rather than unpacked:
+  `romsrc.py package pack` builds it from a hand-written tree (the part
+  frame pinned in `layout.tsv`, the rest laid out afresh).  Learnt on the
+  way: a declared child needs `preallocatedContext` (as the Newton Toolkit
+  writes it), and a child template without `vVisible` is never made.
+- ctests `host.NewtonHWCollect` (built, installed, agreed, "to to"
+  written and kept), `tools.HWCollectFromLog`.
+- Then made smaller and given the Newton's ways out: the 2,827 prompts
+  are one binary of one-byte text, a prompt taken out as it is shown
+  (262 KB -> 125 KB), and the package is kept LZ-compressed on the store
+  (the no-compression flag cleared; a package file is never compressed on
+  the wire, so ~40-50 KB was not to be had).  The status bar has the "i"
+  button with an About, and the Action button: Mail sends the samples not
+  yet sent as text of its own (`fromlog.py` reads it; ctest checks it
+  against the log line), Beam sends them as a frame that another Writing
+  Collector puts away, and `tools/dock/dock.py --soup` copies the soup off
+  a Newton (ctests `host.NewtonHWCollect.dock`, `tools.HWCollectFromSoup`).
+- Redo, Skip and Next a second time, in a row at the right just above the
+  writing area (the owner: quicker to reach than the status bar); the
+  sentence keeps the whole width, two lines for the longest prompt.
+- The "i" list: "Writer number…" and "Delete samples…" (Delete sent,
+  Delete all - asked twice when some are unsent - and a new writer number
+  if ticked).
+- "Same writer as another Newton…" on the details page, which now shows
+  the writer number: the other Newton's number typed twice, so one
+  writer's samples from two devices go together.
+- Copy to Notepad (the Action button's own item): the samples not yet sent
+  become notes of the same text, ten at most a note, which leave the
+  Newton as any note does - NCX's or NCU's Notes export, the only data
+  those desktop programs can give out for another application.  The text
+  (version 2) now carries everything the entry holds: the times, the
+  device and each word's bounds too.
+
 ## 2026-12-17: The Move sleeps when the Newton does (branch rm_ghost_cleanup)
 
 - With xochitl stopped nobody held a wake lock, so off its charger the tablet

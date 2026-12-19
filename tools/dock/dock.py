@@ -31,6 +31,13 @@ Usage
     python tools/dock/dock.py --package file.pkg --connect 127.0.0.1:3679
         the same against a newton already running (start the Connection
         application's connection on it after this is waiting).
+    python tools/dock/dock.py --soup NAME -o FILE (--spawn ... | --connect HOST:PORT)
+        a docking session that copies a soup off the Newton: on each store
+        that has a soup of that name it is made current and sent ('snds');
+        every entry is written to FILE as one NSOF array (nsof.py reads
+        it; tools/hwcollect/fromlog.py turns the Writing Collector's
+        "HWCollect:newtonre" into samples).  Tried against newton-re's
+        docker; a MessagePad or Einstein should answer it the same way.
 
 Inputs / outputs
     The packages' files; prints each command exchanged and the result of
@@ -314,6 +321,36 @@ class DockSession:
               % (installed, removed, "all right" if ok and installed == 0 and removed == 0 else "WRONG"))
         return ok and installed == 0 and removed == 0
 
+    def download_soup(self, name):
+        """In a session: every entry of the soup `name`, from each store
+        that has one ('gsto', 'ssgn', 'ssou', 'snds' ... 'bsdn').
+        ==> the entries, decoded."""
+        self.write_command(b"gsto")
+        stores = nsof.decode(self.expect(b"stor"))
+        entries = []
+        for st in stores:
+            self.write_command(b"ssgn", nsof.encode({Symbol("name"): st[Symbol("name")],
+                                                     Symbol("kind"): st[Symbol("kind")],
+                                                     Symbol("signature"): st[Symbol("signature")]}))
+            names, _ = nsof.decode(self.expect(b"soup"), many=True)
+            if name not in names:
+                print("dock.py: no %s on %s" % (name, st[Symbol("name")]))
+                continue
+            self.write_command(b"ssou", (name + "\0").encode("utf-16-be"))
+            result = struct.unpack(">i", self.expect(b"dres")[:4])[0]
+            if result != 0:
+                raise RuntimeError("%s on %s could not be made current: %d" % (name, st[Symbol("name")], result))
+            self.write_command(b"snds")
+            cmd, data = self.read_command()
+            count = 0
+            while cmd != b"bsdn":
+                if cmd == b"entr":
+                    entries.append(nsof.decode(data))
+                    count += 1
+                cmd, data = self.read_command()
+            print("dock.py: %d entries of %s on %s" % (count, name, st[Symbol("name")]))
+        return entries
+
     def load_packages(self, packages, session=False):
         """The package loader's session, or (session) a docking session
         that loads the packages.  ==> the results, one a package."""
@@ -376,13 +413,25 @@ SESSION_LOAD_PACKAGE = 4        # the kinds of session: 1 none, 2 sync, 3 restor
 DESKTOP_WINDOWS = 1             # the desktop's platform (0 Macintosh, 1 Windows)
 
 
-def dock(host, port, packages, session=False):
+def dock(host, port, packages, session=False, soup=None, output=None):
     link = MNPLink.connect(host, port)
     link.sock.settimeout(120)
     try:
         link.accept()
         print("dock.py: link up")
-        results = DockSession(link).load_packages(packages, session)
+        ds = DockSession(link)
+        if soup:
+            data = ds.expect(b"rtdk")
+            print("dock.py: the Newton's protocol version is %d" % struct.unpack(">I", data[:4]))
+            ds.docking_session()
+            entries = ds.download_soup(soup)
+            with open(output, "wb") as f:
+                f.write(nsof.encode(entries))
+            print("dock.py: %d entries of %s written to %s" % (len(entries), soup, output))
+            ds.write_command(b"disc")
+            results = [0]
+        else:
+            results = ds.load_packages(packages, session)
         # the Newton closes the link once it has read the 'disc'
         try:
             while True:
@@ -394,7 +443,7 @@ def dock(host, port, packages, session=False):
     return results
 
 
-def run_spawned(program, packages, session=False):
+def run_spawned(program, packages, session=False, soup=None, output=None):
     proc = subprocess.Popen(program, stdout=subprocess.PIPE, text=True, errors="replace")
     port = None
     for line in proc.stdout:
@@ -415,7 +464,7 @@ def run_spawned(program, packages, session=False):
     t.start()
     ok = True
     try:
-        results = dock("127.0.0.1", port, packages, session)
+        results = dock("127.0.0.1", port, packages, session, soup, output)
         ok = all(r == 0 for r in results)
     except (EOFError, ConnectionError, socket.timeout, RuntimeError) as e:
         print("dock.py: %s" % e)
@@ -428,7 +477,9 @@ def run_spawned(program, packages, session=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--package", action="append", required=True, help="a package to load (in order)")
+    ap.add_argument("--package", action="append", help="a package to load (in order)")
+    ap.add_argument("--soup", help="copy this soup off the Newton instead (a docking session), into -o")
+    ap.add_argument("-o", "--output", help="the file --soup writes (an NSOF array of the entries)")
     ap.add_argument("--session", action="store_true",
                     help="dock (the handshake and the password exchange) and load the packages in the session, "
                          "rather than answering 'rtdk' with 'lpkg'")
@@ -436,10 +487,12 @@ def main():
     group.add_argument("--spawn", nargs=argparse.REMAINDER, help="the newton to run, and its arguments (the rest of the line; it prints '[host] serial port N')")
     group.add_argument("--connect", help="host:port of a newton already running")
     args = ap.parse_args()
+    if bool(args.soup) == bool(args.package) or (args.soup and not args.output):
+        ap.error("give --package, or --soup with -o")
     if args.spawn:
-        sys.exit(run_spawned(args.spawn, args.package, args.session))
+        sys.exit(run_spawned(args.spawn, args.package, args.session, args.soup, args.output))
     host, _, port = args.connect.rpartition(":")
-    results = dock(host or "127.0.0.1", int(port), args.package, args.session)
+    results = dock(host or "127.0.0.1", int(port), args.package, args.session, args.soup, args.output)
     sys.exit(0 if all(r == 0 for r in results) else 1)
 
 

@@ -1,0 +1,886 @@
+// The handwriting collection application (tools/hwcollect/README.md).
+// NewtonScript in romsrc.py's notation: frames, arrays, literals, magic
+// pointers by name and functions written where they are used.  It uses
+// only what a MessagePad's NewtonOS 2.x has, so the same package runs on
+// a MessagePad, in Einstein and in newton-re's own builds.
+
+part := array(nil, {app: '|HWCollect:newtonre|, text: "Writing Collector",
+  icon: {bounds: {left: 0, top: 0, right: 32, bottom: 32},
+         bits: bitmap('bits, "resources/icon-bits.png", "00000000000400000000000000200020", 1),
+         mask: bitmap('bits, "resources/icon-mask.png", "00000000000400000000000000200020", 1)},
+  theForm: hcBase,
+  // the routing format (Mail and Beam), registered for the samples' data
+  // class while the package is installed
+  dataClass: '|samples:HWCollect:newtonre|, format: hcFormat,
+  InstallScript: func(partFrame) RegisterViewDef(partFrame.format, partFrame.dataClass),
+  // (by name, not by partFrame.format: RemoveFormPart takes the part
+  // frame's _proto away before it calls this, so the slots inherited from
+  // the part are gone - an error here is swallowed and the format stayed
+  // registered, its package gone: the Action button then did nothing)
+  removeScript: func(partFrame)
+    begin
+      Print("hwcollect: removed");
+      UnRegisterViewDef('|samplesFormat:HWCollect:newtonre|, '|samples:HWCollect:newtonre|);
+    end});
+
+hcBase := {_proto: @protoApp, appSymbol: '|HWCollect:newtonre|, title: "Handwriting collection",
+  declareSelf: 'base, page: nil,
+  // works in either orientation: the system's own function closes the
+  // application and opens it again at the screen's new size
+  ReorientToScreen: @defRotateFunc,
+  viewBounds: {left: 0, top: 0, right: 240, bottom: 320},
+  viewChildren: [|Array|: @protoTitle, hcStatus],
+  stepAllocateContext: [|Array|: 'consentPage, hcConsent, 'detailsPage, hcDetails, 'writePage, hcWrite, 'statusBar, hcStatus],
+  statusBar: nil, consentPage: nil, detailsPage: nil, writePage: nil,
+  stepChildren: [|Array|:
+    hcConsent, hcDetails, hcWrite],
+
+  // what is kept (one settings entry in the soup) and the writing so far
+  // the prompts, one binary (build.py): a count, an offset each, the text
+  prompts: binary('prompts, "resources/prompts.bin"),
+  kSoupName: "HWCollect:newtonre",
+  kLicence: "CC BY 4.0",
+  kSession: 20,
+  kDataClass: '|samples:HWCollect:newtonre|,
+  kBatch: 10,
+  soup: nil, settings: nil, strokes: nil, bounds: nil, startTime: nil, endTime: nil, written: 0,
+
+  viewSetupFormScript: func()
+    begin
+      local p := GetAppParams();
+      self.viewBounds := RelBounds(p.appAreaLeft, p.appAreaTop, p.appAreaWidth, p.appAreaHeight);
+      soup := RegUnionSoup(appSymbol, {name: kSoupName, userName: "Handwriting samples",
+                ownerApp: appSymbol, ownerAppName: "Handwriting", userDescr: "Writing collected for training a recognizer",
+                indexes: []});
+      settings := nil;
+      local c := soup:Query({validTest: func(e) e.kind = 'settings});
+      settings := c:Entry();
+      if not settings then
+        settings := soup:AddToDefaultStoreXmit({kind: 'settings, agreed: nil,
+                      writer: NumberStr(Random(100000, 999999)) & NumberStr(Random(100000, 999999)),
+                      hand: "right", style: "print", input: "pen", next: Random(0, 99999), count: 0}, appSymbol);
+      // each writer's own order: from a place of their own, a step of
+      // their own (a prime the list's length is not a multiple of)
+      if not settings.step then
+        begin
+          local primes := [97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173];
+          local p := primes[Random(0, Length(primes) - 1)];
+          while :PromptCount() MOD p = 0 do p := p + 2;
+          settings.step := p;
+          settings.taken := 0;
+          EntryChangeXmit(settings, appSymbol);
+        end;
+      strokes := [];
+      bounds := [];
+      written := 0;
+    end,
+
+  viewSetupDoneScript: func()
+    begin
+      Print("hwcollect: open");
+      if settings.agreed then :ShowPage(detailsPage) else :ShowPage(consentPage);
+    end,
+
+  viewQuitScript: func()
+    begin
+      if aboutView and aboutView.viewCObject then aboutView:Close();
+      aboutView := nil;
+      if sameView and sameView.viewCObject then sameView:Close();
+      sameView := nil;
+      if deleteView and deleteView.viewCObject then deleteView:Close();
+      deleteView := nil;
+      strokes := nil;
+      bounds := nil;
+    end,
+
+  ShowPage: func(page)
+    begin
+      foreach v in [consentPage, detailsPage, writePage] do
+        if v <> page then v:Hide();
+      page:Show();
+      foreach b in [statusBar.redoButton, statusBar.skipButton, statusBar.nextButton] do
+        if page = writePage then b:Show() else b:Hide();
+      if page = consentPage then statusBar.actionButton:Hide() else statusBar.actionButton:Show();
+      self.page := if page = consentPage then 'consent else if page = detailsPage then 'details else 'write;
+      if page = writePage then writePage:Prepare();
+    end,
+
+  // the device: Gestalt's system information, and whether it is a newton-re build
+  Device: func()
+    begin
+      local g := Gestalt(0x1000003);
+      {manufacturer: if g then g.manufacturer, machineType: if g then g.machineType,
+       ROMversion: if g then g.ROMversion, ROMstage: if g then g.ROMstage,
+       screenWidth: if g then g.screenWidth, screenHeight: if g then g.screenHeight,
+       screenResolutionX: if g then g.screenResolutionX, screenResolutionY: if g then g.screenResolutionY,
+       newtonre: GlobalFnExists('HostLoggingHandwriting)}
+    end,
+
+  PromptCount: func() ExtractLong(prompts, 0),
+
+  Prompt: func()
+    begin
+      local i := (settings.next + settings.taken * settings.step) MOD :PromptCount();
+      ExtractCString(prompts, ExtractLong(prompts, 4 + 4 * i));
+    end,
+
+  // a stroke bundle from the ink view: kept until Next or Redo
+  AddInk: func(bundle)
+    begin
+      if not startTime then startTime := bundle.startTime;
+      endTime := bundle.endTime;
+      foreach s in bundle.strokes do AddArraySlot(strokes, s);
+      AddArraySlot(bounds, bundle.bounds);
+    end,
+
+  ClearInk: func()
+    begin
+      strokes := [];
+      bounds := [];
+      startTime := nil;
+      endTime := nil;
+    end,
+
+  // Next: the sentence and its ink kept as one entry
+  Keep: func()
+    begin
+      local entry := {kind: 'sample, version: 1, prompt: :Prompt(), strokes: strokes, bounds: bounds,
+                      startTime: startTime, endTime: endTime, made: Time(),
+                      writer: settings.writer, hand: settings.hand, style: settings.style, input: settings.input,
+                      licence: kLicence, device: :Device(), n: settings.count};
+      soup:AddToDefaultStoreXmit(entry, appSymbol);
+      if GlobalFnExists('HostLoggingHandwriting) then :LogEntry(entry);
+      settings.count := settings.count + 1;
+      written := written + 1;
+    end,
+
+  // (newton-re builds: the entry as one line of the log, which
+  // tools/hwcollect/fromlog.py reads: the points in eighths of a pixel)
+  LogEntry: func(e)
+    begin
+      local line := "hwcollect: sample|" & e.writer & "|" & settings.count & "|" & e.hand & "|" & e.style & "|" & e.input & "|"
+                    & e.licence & "|" & e.prompt & "|";
+      foreach i, s in e.strokes do
+        begin
+          if i > 0 then line := line & ";";
+          local pts := GetStrokePointsArray(s, {format: 2, order: 'xy});
+          for j := 0 to Length(pts) - 2 by 2 do
+            line := line & (if j > 0 then " " else "") & pts[j] & "," & pts[j + 1];
+        end;
+      Print(line);
+    end,
+
+  // the Action button's target: the samples not yet mailed, kBatch at most
+  // (when all have been, the last kBatch again), copied out of the soup,
+  // with an alias to each entry so the mail format can mark it sent
+  GetTargetInfo: func(reason)
+    begin
+      local t := :Batch(true);
+      {target: t, targetView: self, appSymbol: appSymbol}
+    end,
+
+  // up to kBatch samples not yet sent, as a routing target ({class,
+  // title, samples (copies), aliases (to mark them sent)}); with fallBack,
+  // when all have been sent, the last kBatch again; nil when there are none
+  Batch: func(fallBack)
+    begin
+      local all := [], fresh := [];
+      local c := soup:Query({validTest: func(e) e.kind = 'sample});
+      local e := c:Entry();
+      while e do
+        begin
+          AddArraySlot(all, e);
+          if not e.sent then AddArraySlot(fresh, e);
+          e := c:Next();
+        end;
+      local chosen := if Length(fresh) > 0 then fresh else if fallBack then all else [];
+      if Length(chosen) > kBatch then
+        chosen := if Length(fresh) > 0 then ArrayMunger([], 0, 0, chosen, 0, kBatch)
+                  else ArrayMunger([], 0, 0, chosen, Length(chosen) - kBatch, kBatch);
+      if Length(chosen) = 0 then return nil;
+      local samples := [], aliases := [];
+      foreach e in chosen do
+        begin
+          local copy := {};
+          foreach slot, v in e do
+            if slot <> '_uniqueID and slot <> '_modTime and slot <> 'sent then copy.(slot) := v;
+          AddArraySlot(samples, copy);
+          AddArraySlot(aliases, MakeEntryAlias(e));
+        end;
+      {class: kDataClass, title: NumberStr(Length(samples)) & (if Length(samples) = 1 then " handwriting sample" else " handwriting samples"),
+       samples: samples, aliases: aliases}
+    end,
+
+  // the Action button's own item (protoRoutingSlip sends it with the
+  // target): every sample not yet sent copied into the Notepad as the mail
+  // format's text, kBatch at most a note (fewer if a note's text would pass
+  // kNoteChars), each note marked sent; when all have been sent, the last
+  // kBatch again.  The notes leave the Newton as any note does (NCX's or
+  // NCU's Notes export, Mail, Beam, Print), and fromlog.py reads them
+  routeScripts: [|Array|: {title: "Copy to Notepad", icon: @routeDuplicateIcon, routeScript: 'CopyToNotepad}],
+  routeFormat: hcFormat,
+  kNoteChars: 24000,
+  CopyToNotepad: func(target, targetView)
+    begin
+      local notes := 0, copied := 0;
+      local t := :Batch(nil);
+      if not t then t := target;
+      while t do
+        begin
+          local text := routeFormat:Encode(t);
+          while StrLen(text) > kNoteChars and Length(t.samples) > 1 do
+            begin
+              local half := Length(t.samples) div 2;
+              t := {class: t.class, samples: ArrayMunger([], 0, 0, t.samples, 0, half),
+                    aliases: ArrayMunger([], 0, 0, t.aliases, 0, half)};
+              text := routeFormat:Encode(t);
+            end;
+          local title := "Handwriting samples (" & NumberStr(Length(t.samples)) & ") - Writing Collector";
+          text := title & "\n" & text;
+          // (the paragraph's height: each line ~30 characters at most, as
+          // the Notepad's width holds them, and each line break one more)
+          local lines := StrLen(text) div 30 + 2;
+          local at := StrPos(text, "\n", 0);
+          while at do
+            begin
+              lines := lines + 1;
+              at := StrPos(text, "\n", at + 1);
+            end;
+          local height := lines * 16 + 8;
+          local note := {viewStationery: 'paperroll, class: 'paperroll, height: height + 16,
+                         timestamp: Time(), title: title, _version: 2,
+                         data: [{viewStationery: 'para, viewBounds: SetBounds(0, 0, 230, height), text: text}]};
+          GetUnionSoup("Notes"):AddToDefaultStoreXmit(note, 'paperroll);
+          routeFormat:MarkSent(t.aliases);
+          notes := notes + 1;
+          copied := copied + Length(t.samples);
+          t := :Batch(nil);
+        end;
+      Print("hwcollect: copied " & copied & " samples into " & notes & " notes");
+      GetRoot():Notify(kNotifyAlert, "Writing Collector",
+        if notes = 0 then "There is no writing to copy yet."
+        else NumberStr(copied) & (if copied = 1 then " sample" else " samples") & " copied into " & NumberStr(notes)
+             & (if notes = 1 then " note" else " notes") & " in the Notepad.");
+    end,
+
+  // Put Away from the In Box (a beamed item): each sample not here already
+  // (the same writer, number and time) added to the soup
+  PutAwayScript: func(item)
+    begin
+      local body := item.body;
+      if not soup then
+        soup := RegUnionSoup(appSymbol, {name: kSoupName, userName: "Handwriting samples",
+                  ownerApp: appSymbol, ownerAppName: "Handwriting", userDescr: "Writing collected for training a recognizer",
+                  indexes: []});
+      if not (body and body.samples) then return nil;
+      local added := 0;
+      foreach s in body.samples do
+        begin
+          local c := soup:Query({validTest: func(e) e.kind = 'sample and e.writer = s.writer and e.n = s.n and e.made = s.made});
+          if not c:Entry() then
+            begin
+              local copy := Clone(s);
+              copy.received := Time();
+              soup:AddToDefaultStoreXmit(copy, appSymbol);
+              added := added + 1;
+            end;
+        end;
+      GetRoot():Notify(kNotifyAlert, "Writing Collector", NumberStr(added) & " handwriting samples put away.");
+      true;
+    end,
+
+  // the "i" button's About (protoInfoButton finds it by inheritance)
+  // (a view of its own, the root's child: closed with the application)
+  aboutSlip: hcAbout, aboutView: nil,
+  // the writer number in groups of four, as the details page shows it
+  Grouped: func(w)
+    if IsString(w) and StrLen(w) = 12 then SubStr(w, 0, 4) & " " & SubStr(w, 4, 4) & " " & SubStr(w, 8, 4) else w,
+
+  // "Same writer as another Newton...": the slip where the other Newton's
+  // writer number is typed (twice); from then on this Newton's samples
+  // carry it.  The samples already written keep the number they had.
+  sameSlip: hcSame, sameView: nil,
+  DoSameWriter: func()
+    begin
+      if sameView and sameView.viewCObject then sameView:Close();
+      sameView := BuildContext(sameSlip);
+      sameView:Open();
+    end,
+
+  // the digits of a typed writer number (spaces and dashes left out), or
+  // nil if it holds anything else
+  Digits: func(t)
+    begin
+      local d := "";
+      if not IsString(t) then return nil;
+      for i := 0 to StrLen(t) - 1 do
+        begin
+          local c := SubStr(t, i, 1);
+          if StrPos("0123456789", c, 0) then d := d & c
+          else if not (StrEqual(c, " ") or StrEqual(c, "-")) then return nil;
+        end;
+      d
+    end,
+
+  SetWriter: func(w)
+    begin
+      if not settings.ownWriter then settings.ownWriter := settings.writer;
+      settings.writer := w;
+      EntryChangeXmit(settings, appSymbol);
+      Print("hwcollect: writer now " & w);
+      if detailsPage.writerView then
+        SetValue(detailsPage.writerView, 'text, "Writer number: " & :Grouped(w));
+    end,
+
+  // the "i" button's own items, after About (protoInfoButton asks the
+  // button, which inherits these from the application)
+  GenInfoAuxItems: func() [|Array|: "Writer number\u2026", "Delete samples\u2026"],
+  DoInfoAux: func(items, index)
+    if index = 0 then :DoSameWriter() else :DoDelete(),
+
+  // "Delete samples...": the slip that deletes the samples sent, or all of
+  // them, and if asked gives the writer a new number
+  deleteSlip: hcDelete, deleteView: nil,
+  DoDelete: func()
+    begin
+      if deleteView and deleteView.viewCObject then deleteView:Close();
+      deleteView := BuildContext(deleteSlip);
+      deleteView:Open();
+    end,
+
+  // the samples in the soup: {all, sent} counts
+  Counts: func()
+    begin
+      local all := 0, sent := 0;
+      local c := soup:Query({validTest: func(e) e.kind = 'sample});
+      local e := c:Entry();
+      while e do
+        begin
+          all := all + 1;
+          if e.sent then sent := sent + 1;
+          e := c:Next();
+        end;
+      {all: all, sent: sent}
+    end,
+
+  // deletes the samples (only those sent, unless all); with newWriter a new
+  // random number from then on.  Returns how many were deleted.
+  DeleteSamples: func(all, newWriter)
+    begin
+      local gone := [];
+      local c := soup:Query({validTest: func(e) e.kind = 'sample and (all or e.sent)});
+      local e := c:Entry();
+      while e do
+        begin
+          AddArraySlot(gone, e);
+          e := c:Next();
+        end;
+      foreach e in gone do EntryRemoveFromSoupXmit(e, appSymbol);
+      Print("hwcollect: deleted " & Length(gone) & (if all then " samples (all)" else " samples (sent)"));
+      if newWriter then
+        begin
+          settings.ownWriter := nil;
+          :SetWriter(NumberStr(Random(100000, 999999)) & NumberStr(Random(100000, 999999)));
+          settings.ownWriter := nil;
+          EntryChangeXmit(settings, appSymbol);
+        end;
+      Length(gone)
+    end,
+
+  DoInfoAbout: func()
+    begin
+      if aboutView and aboutView.viewCObject then aboutView:Close();
+      aboutView := BuildContext(aboutSlip);
+      aboutView:Open();
+    end,
+
+  Advance: func()
+    begin
+      settings.taken := settings.taken + 1;
+      EntryChangeXmit(settings, appSymbol);
+      :ClearInk();
+      writePage:Prepare();
+    end};
+
+// 1. what it is for, and the agreement
+hcConsent := {preallocatedContext: 'consentPage, viewClass: 74, viewFlags: 1, viewJustify: 240,
+  viewBounds: {left: 8, top: 24, right: -8, bottom: -22},
+  stepChildren: [|Array|:
+    {_proto: @protoStaticText, viewJustify: 240, viewBounds: {left: 0, top: 0, right: 0, bottom: -40},
+     viewFont: {family: 'espy, face: 0, size: 12},
+     text: "Help build an open handwriting recognizer.\u000D\u000DYou copy out short sentences with the pen. What is kept: the ink you write, the sentence, the kind of device, and the choices you make on the next page - no name.\u000D\u000DBy tapping I agree, you share the writing with everyone under the Creative Commons Attribution licence, CC BY 4.0: anyone may use it, for anything, if they credit \u201Cthe newton-re handwriting collection\u2019s contributors\u201D (no names). Nothing is kept until you agree, and nothing leaves the Newton until you send it."},
+    {_proto: @protoTextButton, viewJustify: 134, viewBounds: {left: 4, top: -30, right: 94, bottom: -6},
+     text: "No thanks",
+     buttonClickScript: func() base:Close()},
+    {_proto: @protoTextButton, viewJustify: 166, viewBounds: {left: -94, top: -30, right: -4, bottom: -6},
+     text: "I agree",
+     buttonClickScript: func()
+       begin
+         settings.agreed := Time();
+         EntryChangeXmit(settings, appSymbol);
+         base:ShowPage(detailsPage);
+       end}]};
+
+// 2. three choices, each a button that steps through its values
+hcDetails := {preallocatedContext: 'detailsPage, viewClass: 74, viewFlags: 1, viewJustify: 240,
+  viewBounds: {left: 8, top: 24, right: -8, bottom: -22},
+  stepAllocateContext: [|Array|: 'handButton, hcHand, 'styleButton, hcStyle, 'inputButton, hcInput, 'writerView, hcWriter],
+  handButton: nil, styleButton: nil, inputButton: nil, writerView: nil,
+  stepChildren: [|Array|:
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 0, right: 0, bottom: 40},
+     viewFont: {family: 'espy, face: 0, size: 12},
+     text: "Tap a choice to change it. Write as you usually do."},
+    hcHand, hcStyle, hcInput,
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 136, right: 0, bottom: 180},
+     viewFont: {family: 'espy, face: 0, size: 10},
+     text: "A mouse or trackpad is not handwriting: please write with a pen or stylus."},
+    hcWriter,
+    {_proto: @protoTextButton, viewJustify: vjParentCenterH + vjCenterH + vjCenterV, viewBounds: {left: 0, top: 204, right: 200, bottom: 226},
+     text: "Same writer as another Newton\u2026",
+     buttonClickScript: func() base:DoSameWriter()},
+    {_proto: @protoTextButton, viewJustify: 150, viewBounds: {left: 0, top: -30, right: 120, bottom: -6},
+     text: "Start writing",
+     buttonClickScript: func() base:ShowPage(writePage)}]};
+
+hcWriter := {_proto: @protoStaticText, preallocatedContext: 'writerView, viewJustify: 48,
+  viewBounds: {left: 0, top: 182, right: 0, bottom: 198},
+  viewFont: {family: 'espy, face: 0, size: 10}, text: "",
+  viewSetupFormScript: func() self.text := "Writer number: " & base:Grouped(settings.writer)};
+
+hcHand := {_proto: @protoLabelPicker, preallocatedContext: 'handButton, viewJustify: vjParentFullH + oneLineOnly,
+  viewBounds: {left: 0, top: 50, right: 0, bottom: 66},
+  text: "Writing hand", indent: 100, slot: 'hand, labelCommands: [|Array|: "right", "left"],
+  textSetup: func() settings.(slot),
+  labelActionScript: func(index)
+    begin
+      settings.(slot) := labelCommands[index];
+      EntryChangeXmit(settings, appSymbol);
+      nil;
+    end};
+
+hcStyle := {_proto: hcHand, preallocatedContext: 'styleButton, viewBounds: {left: 0, top: 76, right: 0, bottom: 92},
+  text: "I write in", slot: 'style, labelCommands: [|Array|: "print", "cursive", "mixed"]};
+
+hcInput := {_proto: hcHand, preallocatedContext: 'inputButton, viewBounds: {left: 0, top: 102, right: 0, bottom: 118},
+  text: "I write with", slot: 'input, labelCommands: [|Array|: "pen", "finger", "mouse or trackpad"]};
+
+// 3. the sentence, the ink and Redo, Skip and Next (in the status bar, and
+// again in a row just above the writing area, nearer the writing hand)
+hcWrite := {preallocatedContext: 'writePage, viewClass: 74, viewFlags: 1, viewJustify: 240,
+  viewBounds: {left: 8, top: 24, right: -8, bottom: -22},
+  stepAllocateContext: [|Array|: 'promptView, hcPromptView, 'inkView, hcInk, 'countView, hcCount],
+  promptView: nil, inkView: nil, countView: nil,
+  Prepare: func()
+    begin
+      SetValue(promptView, 'text, base:Prompt());
+      SetValue(countView, 'text, NumberStr(written) & " of " & NumberStr(kSession)
+               & (if written >= kSession then " - enough for today, thank you!" else ""));
+      inkView:Dirty();
+    end,
+  stepChildren: [|Array|:
+    hcPromptView, hcInk, hcCount, hcTopRedo, hcTopSkip, hcTopNext]};
+
+hcPromptView := {preallocatedContext: 'promptView, _proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 0, right: 0, bottom: 52},
+  viewFont: {family: 'espy, face: 1, size: 14}, text: ""};
+
+hcCount := {preallocatedContext: 'countView, _proto: @protoStaticText, viewJustify: 176, viewBounds: {left: 0, top: -16, right: 0, bottom: 0},
+  viewFont: {family: 'espy, face: 0, size: 10}, text: ""};
+
+// the writing area: strokes allowed, nothing read; each word's ink comes
+// back as a stroke bundle (viewRawInkScript) and is drawn from what is kept
+hcInk := {preallocatedContext: 'inkView, viewClass: 74, viewFlags: 1537, viewFormat: 337, viewJustify: 240,
+  viewBounds: {left: 0, top: 76, right: 0, bottom: -18},
+  viewRawInkScript: func(bundle)
+    begin
+      base:AddInk(bundle);
+      :Dirty();
+      true;
+    end,
+  viewDrawScript: func()
+    begin
+      local box := :GlobalBox();
+      foreach s in strokes do
+        begin
+          local pts := GetStrokePointsArray(s, {format: 0, order: 'xy});
+          if Length(pts) >= 4 then
+            begin
+              local shape := MakePolygon(pts);
+              OffsetShape(shape, -box.left, -box.top);
+              :DrawShape(shape, {penSize: 2});
+            end;
+        end;
+    end};
+
+// the status bar, as protoApp's own (protoStatus: the clock, the time, the
+// close box at its right end), with the "i" button after the clock, as the
+// built-in applications have it, and the writing page's three buttons
+hcStatus := {_proto: @protoStatus, preallocatedContext: 'statusBar,
+  stepAllocateContext: [|Array|: 'actionButton, hcAction, 'redoButton, hcRedo, 'skipButton, hcSkip, 'nextButton, hcNext],
+  actionButton: nil, redoButton: nil, skipButton: nil, nextButton: nil,
+  stepChildren: [|Array|: hcAction, hcInfo, hcRedo, hcSkip, hcNext]};
+
+// the Action button, left of the close box (its sibling), as the built-in
+// applications have it: Mail and Beam for the samples (hcFormat)
+hcAction := {_proto: @protoRoutingSlip, preallocatedContext: 'actionButton,
+  viewJustify: vjCenterH + vjCenterV + vjSiblingLeftH,
+  viewBounds: {left: -21, top: 2, right: -4, bottom: 15}};
+
+// (placed, not justified to a sibling: the one before it is the close box)
+hcInfo := {_proto: @protoInfoButton, viewJustify: vjCenterH + vjCenterV,
+  viewBounds: {left: 26, top: 3, right: 39, bottom: 16}};
+
+// About: what the application is for and how the writing may be used
+hcAbout := {_proto: @protoFloatNGo, viewJustify: vjParentCenterH + vjParentCenterV,
+  viewBounds: {left: 0, top: 0, right: 224, bottom: 370},
+  viewSetupFormScript: func()
+    begin
+      local p := GetAppParams();
+      self.viewBounds := RelBounds(0, 0, Min(224, p.appAreaWidth - 8), Min(370, p.appAreaHeight - 8));
+    end,
+  stepChildren: [|Array|:
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 8, top: 6, right: -8, bottom: 22},
+     viewFont: {family: 'espy, face: 1, size: 12}, text: "Writing Collector"},
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 8, top: 22, right: -8, bottom: 36},
+     viewFont: {family: 'espy, face: 0, size: 10}, text: "the newton-re handwriting collection"},
+    {_proto: @protoStaticText, viewJustify: 240, viewBounds: {left: 8, top: 44, right: -8, bottom: -24},
+     viewFont: {family: 'espy, face: 0, size: 10},
+     text: "The sentences you write, and their ink, will be used to teach an open handwriting recognizer to read people\u2019s writing (on Newtons and elsewhere).\u000D\u000DThe writing is shared under CC BY 4.0 (Creative Commons Attribution): anyone may use it for anything - to train or test a recognizer, to study handwriting, to publish it - if they credit \u201Cthe newton-re handwriting collection\u2019s contributors\u201D.\u000D\u000DNo names are kept: only the sentences, the ink, the three choices you make in the application, the kind of device the data was collected on and a random number for the writer.\u000D\u000DThis is an offline tool.  Nothing leaves the Newton until you send it."}]};
+
+// the slip of "Same writer as another Newton...": the other Newton's
+// number typed twice, checked, then used (its parent is the root, so the
+// application is found by its symbol)
+hcSame := {_proto: @protoFloatNGo, viewJustify: vjParentCenterH,
+  viewBounds: {left: 0, top: 0, right: 224, bottom: 250},
+  stepAllocateContext: [|Array|: 'firstLine, hcSameFirst, 'secondLine, hcSameSecond, 'messageView, hcSameMessage],
+  firstLine: nil, secondLine: nil, messageView: nil,
+  viewSetupFormScript: func()
+    begin
+      local p := GetAppParams();
+      self.viewBounds := RelBounds(0, p.appAreaTop + 4, Min(224, p.appAreaWidth - 8), Min(250, p.appAreaHeight - 8));
+    end,
+  // the numbers keyboard (the lines take numbers only, so OpenKeypadFor
+  // chooses it), the caret in the first line when the slip opens
+  viewSetupDoneScript: func()
+    begin
+      SetKeyView(firstLine.entryLine, 0);
+      :Keyboard();
+    end,
+  Keyboard: func()
+    begin
+      local k := GetKeyView();
+      if not k or (k <> firstLine.entryLine and k <> secondLine.entryLine) then
+        begin
+          k := firstLine.entryLine;
+          SetKeyView(k, StrLen(k.text));
+        end;
+      OpenKeypadFor(k);
+    end,
+  viewQuitScript: func()
+    if GetRoot().numericKeyboard.viewCObject then GetRoot().numericKeyboard:Close(),
+  UseIt: func()
+    begin
+      local app := GetRoot().|HWCollect:newtonre|;
+      local a := app:Digits(firstLine.entryLine.text), b := app:Digits(secondLine.entryLine.text);
+      local why := if not a or StrLen(a) <> 12 then "The number is twelve figures: please type it again."
+                   else if not StrEqual(a, b) then "The two numbers differ: please type it again."
+                   else nil;
+      if why then
+        begin
+          Print("hwcollect: same writer refused: " & why);
+          SetValue(messageView, 'text, why);
+          return nil;
+        end;
+      app:SetWriter(a);
+      self:Close();
+    end,
+  stepChildren: [|Array|:
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 8, top: 6, right: -8, bottom: 22},
+     viewFont: {family: 'espy, face: 1, size: 12}, text: "Writing on two Newtons"},
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 8, top: 26, right: -8, bottom: 104},
+     viewFont: {family: 'espy, face: 0, size: 10},
+     text: "If you also write on another Newton, type its writer number (on its details page) here, twice. This Newton's new samples then carry it, so all your writing counts as one writer's. Samples already written here keep their number."},
+    hcSameFirst, hcSameSecond, hcSameMessage,
+    {_proto: @protoTextButton, viewJustify: 166, viewBounds: {left: -104, top: -30, right: -30, bottom: -8},
+     text: "Use it",
+     buttonClickScript: func() :UseIt()},
+    {_proto: @protoTextButton, viewJustify: 134, viewBounds: {left: 8, top: -30, right: 88, bottom: -8},
+     text: "Keyboard",
+     buttonClickScript: func() :Keyboard()}]};
+
+hcSameFirst := {_proto: @protoLabelInputLine, preallocatedContext: 'firstLine, viewJustify: vjParentFullH,
+  viewBounds: {left: 8, top: 110, right: -8, bottom: 130},
+  label: "Number", indent: 56,
+  // as the writer types: anything but a figure dropped, figures past the
+  // twelfth too, and a space put
+  // before the fifth and the ninth figure, so only the figures need typing
+  textChanged: func()
+    begin
+      local t := entryLine.text, d := "";
+      if not IsString(t) then return nil;
+      for i := 0 to StrLen(t) - 1 do
+        begin
+          local c := SubStr(t, i, 1);
+          if StrPos("0123456789", c, 0) and StrLen(d) < 12 then d := d & c;
+        end;
+      local g := "";
+      for i := 0 to StrLen(d) - 1 do
+        g := g & (if i = 4 or i = 8 then " " else "") & SubStr(d, i, 1);
+      if not StrEqual(g, entryLine.text) then
+        begin
+          SetValue(entryLine, 'text, g);
+          SetKeyView(entryLine, StrLen(g));
+        end;
+    end,
+  entryFlags: vVisible + vClickable + vGesturesAllowed + vNumbersAllowed};
+
+hcSameSecond := {_proto: hcSameFirst, preallocatedContext: 'secondLine,
+  viewBounds: {left: 8, top: 138, right: -8, bottom: 158},
+  label: "Again"};
+
+hcSameMessage := {_proto: @protoStaticText, preallocatedContext: 'messageView, viewJustify: 48,
+  viewBounds: {left: 8, top: 164, right: -8, bottom: 196},
+  viewFont: {family: 'espy, face: 0, size: 10}, text: ""};
+
+// the slip of "Delete samples...": how many there are and how many have
+// been sent; Delete sent, or Delete all (which asks again, by a second tap,
+// when some have not been sent); a new writer number if ticked
+hcDelete := {_proto: @protoFloatNGo, viewJustify: vjParentCenterH + vjParentCenterV,
+  viewBounds: {left: 0, top: 0, right: 224, bottom: 290},
+  stepAllocateContext: [|Array|: 'countsView, hcDeleteCounts, 'newWriterBox, hcNewWriter, 'messageView, hcDeleteMessage],
+  countsView: nil, newWriterBox: nil, messageView: nil, armed: nil,
+  viewSetupFormScript: func()
+    begin
+      local p := GetAppParams();
+      self.viewBounds := RelBounds(0, 0, Min(224, p.appAreaWidth - 8), Min(290, p.appAreaHeight - 8));
+    end,
+  Delete: func(all)
+    begin
+      local app := GetRoot().|HWCollect:newtonre|;
+      local n := app:Counts();
+      if all and n.all > n.sent and not armed then
+        begin
+          armed := true;
+          local left := n.all - n.sent;
+          SetValue(messageView, 'text, NumberStr(left) & (if left = 1 then " sample has" else " samples have")
+                   & " not been sent. Tap Delete all again to delete them anyway.");
+          Print("hwcollect: delete all asks again");
+          return nil;
+        end;
+      local renumber := newWriterBox.viewValue;
+      local gone := app:DeleteSamples(all, renumber);
+      self:Close();
+      GetRoot():Notify(kNotifyAlert, "Writing Collector",
+        NumberStr(gone) & (if gone = 1 then " sample" else " samples") & " deleted."
+        & (if renumber then " Your new writer number is " & app:Grouped(app.settings.writer) & "." else ""));
+    end,
+  stepChildren: [|Array|:
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 8, top: 6, right: -8, bottom: 22},
+     viewFont: {family: 'espy, face: 1, size: 12}, text: "Delete samples"},
+    hcDeleteCounts,
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 8, top: 66, right: -8, bottom: 142},
+     viewFont: {family: 'espy, face: 0, size: 10},
+     text: "Delete sent removes the samples already mailed, beamed or copied to the Notepad. Notes you made with Copy to Notepad are not touched: delete those in the Notepad."},
+    hcNewWriter, hcDeleteMessage,
+    {_proto: @protoTextButton, viewJustify: 134, viewBounds: {left: 8, top: -30, right: 92, bottom: -8},
+     text: "Delete sent",
+     buttonClickScript: func() :Delete(nil)},
+    {_proto: @protoTextButton, viewJustify: 166, viewBounds: {left: -110, top: -30, right: -30, bottom: -8},
+     text: "Delete all",
+     buttonClickScript: func() :Delete(true)}]};
+
+hcDeleteMessage := {_proto: hcSameMessage, viewBounds: {left: 8, top: 172, right: -8, bottom: 218}};
+
+hcDeleteCounts := {_proto: @protoStaticText, preallocatedContext: 'countsView, viewJustify: 48,
+  viewBounds: {left: 8, top: 26, right: -8, bottom: 60},
+  viewFont: {family: 'espy, face: 0, size: 10}, text: "",
+  viewSetupFormScript: func()
+    begin
+      local n := GetRoot().|HWCollect:newtonre|:Counts();
+      self.text := "This Newton holds " & NumberStr(n.all) & (if n.all = 1 then " sample" else " samples")
+                   & ", " & NumberStr(n.all - n.sent) & " not yet sent.";
+    end};
+
+hcNewWriter := {_proto: @protoCheckbox, preallocatedContext: 'newWriterBox,
+  viewBounds: {left: 8, top: 148, right: -8, bottom: 164}, viewJustify: vjParentFullH,
+  text: "Give me a new writer number", viewValue: nil};
+
+hcRedo := {_proto: @protoTextButton, preallocatedContext: 'redoButton,
+  viewJustify: vjCenterH + vjCenterV, viewBounds: {left: 44, top: 3, right: 88, bottom: 16},
+  text: "Redo", buttonClickScript: func() begin base:ClearInk(); writePage.inkView:Dirty(); end};
+
+hcSkip := {_proto: @protoTextButton, preallocatedContext: 'skipButton,
+  viewJustify: vjCenterH + vjCenterV, viewBounds: {left: 92, top: 3, right: 136, bottom: 16},
+  text: "Skip", buttonClickScript: func() base:Advance()};
+
+hcNext := {_proto: @protoTextButton, preallocatedContext: 'nextButton,
+  viewJustify: vjCenterH + vjCenterV, viewBounds: {left: 140, top: 3, right: 184, bottom: 16},
+  text: "Next",
+  buttonClickScript: func()
+    begin
+      if Length(strokes) > 0 then
+        begin
+          base:Keep();
+          base:Advance();
+        end;
+    end};
+
+// the same three again, in a row as in the status bar, at the right just
+// above the writing area (the sentence keeps the whole width)
+hcTopRedo := {_proto: hcRedo, preallocatedContext: nil,
+  viewJustify: vjParentRightH + vjCenterH + vjCenterV, viewBounds: {left: -144, top: 56, right: -100, bottom: 69}};
+hcTopSkip := {_proto: hcSkip, preallocatedContext: nil,
+  viewJustify: vjParentRightH + vjCenterH + vjCenterV, viewBounds: {left: -96, top: 56, right: -52, bottom: 69}};
+hcTopNext := {_proto: hcNext, preallocatedContext: nil,
+  viewJustify: vjParentRightH + vjCenterH + vjCenterV, viewBounds: {left: -48, top: 56, right: -4, bottom: 69}};
+
+// The routing format: Beam sends the target as a frame (the samples, which
+// the receiving Writing Collector puts away); Mail sends it as text, which
+// tools/hwcollect/fromlog.py reads back:
+//   hwcollect-mail 2
+//   @ WRITER|N|HAND|STYLE|INPUT|LICENCE      a sample
+//   t PROMPT
+//   m MADE START END                         when (Time()'s minutes; the ink's ticks)
+//   d MANUFACTURER|MACHINE|ROMVERSION|ROMSTAGE|WIDTH|HEIGHT|RESX|RESY|NEWTONRE
+//   b L,T,R,B L,T,R,B ...                    each word's bounds (more "b" lines)
+//   s X,Y DDDD...                            a stroke: its first point, then
+//   + DDDD...                                each point's difference from the
+//   end                                      one before, x then y (eighths of a pixel)
+// A difference d is z = 2d (d >= 0) or -2d-1, written as one character
+// 63+z when z < 64, else "!" and two (63 + z div 64, 63 + z mod 64), else
+// "\"" and three; lines are kept under 76 characters, plain ASCII, so no
+// mail system changes them.  The text is made in one binary (StuffByte)
+// and turned into a string once, which a MessagePad's heap takes easily.
+hcFormat := {_proto: @protoFrameFormat, symbol: '|samplesFormat:HWCollect:newtonre|,
+  title: "Handwriting samples", dataTypes: [|Array|: 'frame, 'text],
+
+  // the transport asks for the text as it sends: the samples are marked sent
+  TextScript: func(item, target)
+    begin
+      local text := :Encode(target);
+      :MarkSent(target.aliases);
+      text;
+    end,
+
+  MarkSent: func(aliases)
+    if aliases then
+      foreach a in aliases do
+        begin
+          local e := ResolveEntryAlias(a);
+          if e then
+            begin
+              e.sent := Time();
+              EntryChangeXmit(e, '|HWCollect:newtonre|);
+            end;
+        end,
+
+  Encode: func(target)
+    begin
+      local buf := MakeBinary(8192, 'binary);
+      local at := 0;
+      local col := 0;
+      local Put := func(c)
+        begin
+          if at >= Length(buf) - 2 then SetLength(buf, Length(buf) * 2);
+          StuffByte(buf, at, c);
+          at := at + 1;
+          col := col + 1;
+        end;
+      local PutStr := func(str)
+        for i := 0 to StrLen(str) - 1 do
+          begin
+            local o := Ord(str[i]);
+            call Put with (if o < 32 or o > 126 then 63 else o);
+          end;
+      local EndLine := func()
+        begin
+          call Put with (13);
+          col := 0;
+        end;
+      local PutDelta := func(d)
+        begin
+          local z := if d >= 0 then 2 * d else -2 * d - 1;
+          if z < 64 then call Put with (63 + z)
+          else if z < 4096 then
+            begin
+              call Put with (33);
+              call Put with (63 + z div 64);
+              call Put with (63 + z mod 64);
+            end
+          else
+            begin
+              call Put with (34);
+              call Put with (63 + z div 4096);
+              call Put with (63 + (z div 64) mod 64);
+              call Put with (63 + z mod 64);
+            end;
+        end;
+      local Str := func(v) if v = nil then "" else if v = true then "1" else if IsString(v) then v
+                           else if IsNumber(v) then NumberStr(v) else "";
+      call PutStr with ("hwcollect-mail 2");
+      call EndLine with ();
+      call PutStr with ("Handwriting samples from the newton-re Writing Collector, shared");
+      call EndLine with ();
+      call PutStr with ("under CC BY 4.0. tools/hwcollect/fromlog.py reads them.");
+      call EndLine with ();
+      foreach e in target.samples do
+        begin
+          call PutStr with ("@ " & e.writer & "|" & (if e.n then e.n else e.made) & "|" & e.hand & "|" & e.style
+                            & "|" & e.input & "|" & e.licence);
+          call EndLine with ();
+          call PutStr with ("t " & e.prompt);
+          call EndLine with ();
+          call PutStr with ("m " & call Str with (e.made) & " " & call Str with (e.startTime) & " " & call Str with (e.endTime));
+          call EndLine with ();
+          local d := e.device;
+          if d then
+            begin
+              call PutStr with ("d " & call Str with (d.manufacturer) & "|" & call Str with (d.machineType) & "|"
+                                & call Str with (d.ROMversion) & "|" & call Str with (d.ROMstage) & "|"
+                                & call Str with (d.screenWidth) & "|" & call Str with (d.screenHeight) & "|"
+                                & call Str with (d.screenResolutionX) & "|" & call Str with (d.screenResolutionY) & "|"
+                                & call Str with (d.newtonre));
+              call EndLine with ();
+            end;
+          if e.bounds and Length(e.bounds) > 0 then
+            begin
+              call PutStr with ("b");
+              foreach r in e.bounds do
+                begin
+                  if col >= 56 then
+                    begin
+                      call EndLine with ();
+                      call PutStr with ("b");
+                    end;
+                  call PutStr with (" " & call Str with (r.left) & "," & call Str with (r.top) & ","
+                                    & call Str with (r.right) & "," & call Str with (r.bottom));
+                end;
+              call EndLine with ();
+            end;
+          foreach s in e.strokes do
+            begin
+              local pts := GetStrokePointsArray(s, {format: 2, order: 'xy});
+              if Length(pts) >= 2 then
+                begin
+                  local x := pts[0], y := pts[1];
+                  call PutStr with ("s " & x & "," & y & " ");
+                  for j := 2 to Length(pts) - 2 by 2 do
+                    begin
+                      if col >= 70 then
+                        begin
+                          call EndLine with ();
+                          call PutStr with ("+ ");
+                        end;
+                      call PutDelta with (pts[j] - x);
+                      call PutDelta with (pts[j + 1] - y);
+                      x := pts[j];
+                      y := pts[j + 1];
+                    end;
+                  call EndLine with ();
+                end;
+            end;
+        end;
+      call PutStr with ("end");
+      call EndLine with ();
+      StuffByte(buf, at, 0);
+      ExtractCString(buf, 0);
+    end};

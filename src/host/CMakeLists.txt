@@ -3272,3 +3272,45 @@ add_test(NAME host.NewtonFreshStore.memory
 set_tests_properties(host.NewtonFreshStore.memory PROPERTIES TIMEOUT 180
                      PASS_REGULAR_EXPRESSION "freshstore: 15 soups, all there.*freshstore: done"
                      FAIL_REGULAR_EXPRESSION "while mounting|NOT all there")
+
+# the handwriting collection package (tools/hwcollect/README.md): built from
+# its source with tools/hwcollect/build.py (romsrc.py package pack and this
+# build's newtonscript), installed, opened from the Extras drawer, agreed
+# to, "to to" written and kept (demo/hwcollect.ns); the kept sample's log
+# line is what tools/hwcollect/fromlog.py reads, and the mail text of the
+# Action button's format must read back as the same sample (demo_check.py)
+if(Python3_FOUND)
+    add_test(NAME host.NewtonHWCollect.pkg
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/hwcollect/build.py
+                     --newtonscript $<TARGET_FILE:newtonscript> -o ${CMAKE_CURRENT_BINARY_DIR}/HWCollect.pkg)
+    set_tests_properties(host.NewtonHWCollect.pkg PROPERTIES TIMEOUT 120 FIXTURES_SETUP host_hwcollect_pkg)
+    add_test(NAME host.NewtonHWCollect
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/hwcollect/demo_check.py --
+                     $<TARGET_FILE:newton> --display 320x480 --erase --store ${CMAKE_CURRENT_BINARY_DIR}/hwcollect.store
+                     --headless 60 --package ${CMAKE_CURRENT_BINARY_DIR}/HWCollect.pkg
+                     --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/hwcollect.ns
+             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(host.NewtonHWCollect PROPERTIES TIMEOUT 90 FIXTURES_REQUIRED host_hwcollect_pkg
+                         PASS_REGULAR_EXPRESSION "hwcollect: sample[|][0-9]+[|]0[|]right[|]print[|]pen[|]CC BY 4.0[|][^|]+[|][0-9]+,[0-9]+.*hwcollect: done, 0 failed.*hwcollect: the mail matches the log.*hwcollect: the note matches the log"
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain")
+    set_tests_properties(host.NewtonHWCollect PROPERTIES FIXTURES_SETUP host_hwcollect_store)
+    # the soup copied off by the desktop (dock.py --soup) from the store the
+    # demo left, and read back by fromlog.py: its two samples
+    add_test(NAME host.NewtonHWCollect.dock
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/dock/dock.py
+                     --soup HWCollect:newtonre -o ${CMAKE_CURRENT_BINARY_DIR}/hwcollect-soup.nsof
+                     --spawn $<TARGET_FILE:newton> --serial-port 0 --store ${CMAKE_CURRENT_BINARY_DIR}/hwcollect.store
+                     --headless 120 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/hwcollect-dock.ns
+             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(host.NewtonHWCollect.dock PROPERTIES TIMEOUT 180
+                         FIXTURES_REQUIRED "host_hwcollect_pkg;host_hwcollect_store" FIXTURES_SETUP host_hwcollect_soup
+                         PASS_REGULAR_EXPRESSION "dock.py: 3 entries of HWCollect:newtonre written.*hwcollect-dock: done"
+                         FAIL_REGULAR_EXPRESSION "waited in vain")
+    add_test(NAME tools.HWCollectFromSoup
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/hwcollect/fromlog.py
+                     ${CMAKE_CURRENT_BINARY_DIR}/hwcollect-soup.nsof)
+    set_tests_properties(tools.HWCollectFromSoup PROPERTIES FIXTURES_REQUIRED host_hwcollect_soup
+                         PASS_REGULAR_EXPRESSION "\"n\": 0.*\"text\": \"[^\"]+\".*\"strokes\": [[][[][[][0-9]+, [0-9]+[]].*\"n\": 99.*fromlog.py: 2 samples")
+    add_test(NAME tools.HWCollectFromLog
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/hwcollect/test_fromlog.py)
+endif()

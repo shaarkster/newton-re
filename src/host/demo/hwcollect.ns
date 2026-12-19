@@ -1,0 +1,311 @@
+// The handwriting collection package (tools/hwcollect/README.md): built
+// by tools/hwcollect/build.py, installed with --package, opened from the
+// Extras drawer; its consent page agreed to, its details page passed, and
+// "to" written twice in its writing area; on the way the "i" button's About
+// is opened and closed.  Then the Action button's picker (Mail, Beam), the
+// mail's text printed (demo_check.py compares it with the log line), a
+// beamed item put away, and Copy to Notepad (the note's text printed:
+// demo_check.py finds the beamed sample in it).  The ink comes back as stroke
+// bundles, Next keeps them as an entry of the HWCollect:newtonre soup, and
+// on a newton-re build the entry is printed as a "hwcollect: sample|" line
+// too (what fromlog.py reads).  ctest host.NewtonHWCollect:
+//
+//   build/host/host/newton --display 320x480 --erase --store tmp/hwcollect.store \
+//       --headless 120 --package build/hwcollect/HWCollect.pkg \
+//       --script src/host/demo/hwcollect.ns
+
+HostInclude("common.ns");			// tapAt, typeKey, waitFor, walkSetup
+HostInclude("walkhelpers.ns");		// findView, viewWithText, the steps
+HostInclude("apphelpers.ns");		// openFromExtras, tapButtonText
+HostInclude("penhelpers.ns");		// penWriteWord
+
+wtName := "hwcollect";
+hcSym := '|HWCollect:newtonre|;
+hcSamples := func() begin
+	local n := 0;
+	local c := GetUnionSoup("HWCollect:newtonre"):Query({validTest: func(e) e.kind = 'sample});
+	while c:Entry() do begin n := n + 1; c:Next(); end;
+	n
+end;
+
+// the samples kept while the delete steps run
+hcKept := nil;
+
+// picks the "i" list's item that begins with prefix, as the info button
+// does when it is tapped (pickActionScript with its index); true if found
+hcInfoItem := func(prefix) begin
+	local button := call findView with (GetRoot().(hcSym).statusBar, func(v) v.stdItems);
+	local k := nil;
+	if button.items then foreach i, item in button.items do
+		if not k and IsString(item) and BeginsWith(item, prefix) then k := i;
+	local popup := button.popUpView;
+	if k then button:pickActionScript(k);
+	if popup then popup:?Close();
+	k
+end;
+
+// the note Copy to Notepad made
+hcNote := func() begin
+	local found := nil;
+	local c := GetUnionSoup("Notes"):Query({validTest: func(e) IsString(e.title) and BeginsWith(e.title, "Handwriting samples")});
+	found := c:Entry();
+	found
+end;
+
+wtIndex := 0;
+wtSteps := [
+	func(done) begin
+		GetRoot().extrasDrawer:Open();
+		call waitFor with ("hwcollect: the Extras drawer", func() GetRoot().extrasDrawer.viewCObject, func() AddDelayedCall(done, nil, 1500), 5);
+	end,
+	call shotStep with ("hwcollect-0"),
+	func(done) begin GetRoot().extrasDrawer:Close(); call done with (); end,
+	func(done) call openFromExtras with ("Writing Collector", hcSym, done),
+	call shotStep with ("hwcollect-1"),
+	func(done) begin
+		call tapButtonText with (GetRoot().(hcSym), "I agree");
+		call waitFor with ("hwcollect: the details page", func() GetRoot().(hcSym).page = 'details, done, 5);
+	end,
+	call shotStep with ("hwcollect-2"),
+	// the "i" button's About, as the built-in applications have it
+	func(done) begin
+		call tapCentre with (call findView with (GetRoot().(hcSym).statusBar, func(v) v.stdItems));
+		call waitFor with ("hwcollect: the i button's picker", func() call pickerUp with (), done, 5);
+	end,
+	func(done) begin
+		call wtCheck with ("hwcollect: About in the picker", call pickItem with ("About"), "no About item");
+		call waitFor with ("hwcollect: the About slip", func() begin
+			local v := GetRoot().(hcSym).aboutView;
+			v and v.viewCObject and call viewWithText with ("CC BY 4.0 (Creative");
+		end, func() AddDelayedCall(done, nil, 600), 5);
+	end,
+	call shotStep with ("hwcollect-about"),
+	func(done) begin
+		GetRoot().(hcSym).aboutView:Close();
+		call waitFor with ("hwcollect: the About slip closed", func() not GetRoot().(hcSym).aboutView.viewCObject, done, 5);
+	end,
+	func(done) begin
+		call tapButtonText with (GetRoot().(hcSym), "Start writing");
+		call waitFor with ("hwcollect: the writing page", func() GetRoot().(hcSym).page = 'write, done, 5);
+	end,
+	func(done) begin
+		local box := GetRoot().(hcSym).writePage.inkView:GlobalBox();
+		call penWriteWord with ("to", box.left + 20, box.top + 60);
+		call penWriteWord with ("to", box.left + 90, box.top + 60);
+		IdleStrokes();
+		call waitFor with ("hwcollect: the ink came back", func() Length(GetRoot().(hcSym).strokes) >= 6, done, 30);
+	end,
+	call shotStep with ("hwcollect-3"),
+	func(done) begin
+		call tapButtonText with (GetRoot().(hcSym), "Next");
+		call waitFor with ("hwcollect: the sample kept", func() call hcSamples with () = 1, done, 5);
+	end,
+	call shotStep with ("hwcollect-4"),
+	// the Action button: the samples' format offers Mail and Beam
+	func(done) begin
+		call tapCentre with (GetRoot().(hcSym).statusBar.actionButton);
+		call waitFor with ("hwcollect: the Action picker", func() call pickerUp with (), func() AddDelayedCall(done, nil, 600), 5);
+	end,
+	call shotStep with ("hwcollect-action"),
+	func(done) begin
+		local picker := call pickerUp with ();
+		local names := [];
+		foreach item in picker.pickItems do
+			if IsFrame(item) and IsString(item.item) then AddArraySlot(names, item.item);
+		local line := "hwcollect: the Action picker offers:";
+		foreach n in names do line := line & " " & n;
+		Print(line);
+		local has := func(t) begin local k := nil; foreach n in names do if BeginsWith(n, t) then k := true; k end;
+		call wtCheck with ("hwcollect: Beam offered", call has with ("Beam"), "no Beam");
+		call wtCheck with ("hwcollect: Mail offered", call has with ("Mail"), "no Mail");
+		picker:Close();
+		AddDelayedCall(done, nil, 300);
+	end,
+	// the mail's text (what Mail sends; demo_check.py reads it back and
+	// compares it with the sample's log line), the sample then marked sent
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		local info := app:GetTargetInfo('routing);
+		local fmt := nil;
+		foreach f in GetRouteFormats(info.target) do
+			if f.symbol = '|samplesFormat:HWCollect:newtonre| then fmt := f;
+		call wtCheck with ("hwcollect: the format registered", fmt, "no format");
+		if fmt then Print(fmt:TextScript(nil, info.target));
+		local e := GetUnionSoup("HWCollect:newtonre"):Query({validTest: func(e) e.kind = 'sample}):Entry();
+		call wtCheck with ("hwcollect: the sample marked sent", e and e.sent, "not marked");
+		// a beamed item put away: a new sample added, the same one again not
+		local body := Clone(info.target);
+		body.samples := [Clone(body.samples[0])];
+		body.samples[0].n := 99;
+		app:PutAwayScript({body: body});
+		call wtCheck with ("hwcollect: a beamed sample put away", call hcSamples with () = 2, "not added");
+		app:PutAwayScript({body: body});
+		call wtCheck with ("hwcollect: put away once", call hcSamples with () = 2, "added twice");
+		AddDelayedCall(done, nil, 300);
+	end,
+	// Copy to Notepad (the Action button's own item): the sample not yet
+	// sent - the beamed one - copied into a note, whose text is printed
+	// (demo_check.py reads it back) and the sample marked sent
+	func(done) begin
+		call tapCentre with (GetRoot().(hcSym).statusBar.actionButton);
+		call waitFor with ("hwcollect: the Action picker again", func() call pickerUp with (), func() AddDelayedCall(done, nil, 600), 5);
+	end,
+	func(done) begin
+		call wtCheck with ("hwcollect: Copy to Notepad offered", call pickItem with ("Copy to Notepad"), "no Copy to Notepad");
+		call waitFor with ("hwcollect: the note", func() call hcNote with (), func() AddDelayedCall(done, nil, 600), 5);
+	end,
+	func(done) begin
+		local note := call hcNote with ();
+		Print(note.data[0].text);
+		local fresh := GetUnionSoup("HWCollect:newtonre"):Query({validTest: func(e) e.kind = 'sample and not e.sent}):Entry();
+		call wtCheck with ("hwcollect: the copied sample marked sent", not fresh, "not marked");
+		AddDelayedCall(done, nil, 300);
+	end,
+	// Same writer as another Newton: the details page shows the number;
+	// the slip refuses two numbers that differ, then takes one typed twice
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		app:ShowPage(app.detailsPage);
+		local t := app.detailsPage.writerView.text;
+		Print("hwcollect: details show " & t);
+		call wtCheck with ("hwcollect: the writer number shown", BeginsWith(t, "Writer number: ") and StrLen(t) = 29, t);
+		AddDelayedCall(done, nil, 600);
+	end,
+	call shotStep with ("hwcollect-details"),
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		local button := nil;
+		foreach v in app.detailsPage:ChildViewFrames() do
+			if v.text and IsString(v.text) and BeginsWith(v.text, "Same writer") then button := v;
+		local b := if button then button:GlobalBox();
+		local d := app.detailsPage:GlobalBox();
+		call wtCheck with ("hwcollect: the Same writer button on the page", b and b.top >= d.top and b.bottom <= d.bottom, b);
+		// (pressed by its script: the put away's alerts lie over the page
+		// here; that the button is on the page is what the check above is for)
+		button:buttonClickScript();
+		call waitFor with ("hwcollect: the Same writer slip", func() begin
+			local v := GetRoot().(hcSym).sameView;
+			v and v.viewCObject and v.firstLine
+		end, func() AddDelayedCall(done, nil, 600), 5);
+	end,
+	func(done) begin
+		local slip := GetRoot().(hcSym).sameView;
+		SetValue(slip.firstLine.entryLine, 'text, "123456789");
+		slip.firstLine:textChanged();
+		call wtCheck with ("hwcollect: the spaces put in", StrEqual(slip.firstLine.entryLine.text, "1234 5678 9"), slip.firstLine.entryLine.text);
+		SetValue(slip.firstLine.entryLine, 'text, ".12a34,5");
+		slip.firstLine:textChanged();
+		call wtCheck with ("hwcollect: anything but figures dropped", StrEqual(slip.firstLine.entryLine.text, "1234 5"), slip.firstLine.entryLine.text);
+		SetValue(slip.firstLine.entryLine, 'text, "12345678901234");
+		slip.firstLine:textChanged();
+		call wtCheck with ("hwcollect: twelve figures at most", StrEqual(slip.firstLine.entryLine.text, "1234 5678 9012"), slip.firstLine.entryLine.text);
+		SetValue(slip.firstLine.entryLine, 'text, "1234 5678 9012");
+		SetValue(slip.secondLine.entryLine, 'text, "1234 5678 9013");
+		slip:UseIt();
+		call wtCheck with ("hwcollect: two different numbers refused", slip.viewCObject and StrPos(slip.messageView.text, "differ", 0), "taken");
+		AddDelayedCall(done, nil, 600);
+	end,
+	call shotStep with ("hwcollect-same"),
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		local old := app.settings.writer;
+		local slip := app.sameView;
+		SetValue(slip.secondLine.entryLine, 'text, "1234-5678-9012");
+		slip:UseIt();
+		call wtCheck with ("hwcollect: the number taken", StrEqual(app.settings.writer, "123456789012") and StrEqual(app.settings.ownWriter, old) and not slip.viewCObject, app.settings.writer);
+		call wtCheck with ("hwcollect: the details page updated", StrEqual(app.detailsPage.writerView.text, "Writer number: 1234 5678 9012"), app.detailsPage.writerView.text);
+		AddDelayedCall(done, nil, 300);
+	end,
+	// the "i" list's own items: Writer number... opens the same slip
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		if app.sameView and app.sameView.viewCObject then app.sameView:Close();
+		call tapCentre with (call findView with (app.statusBar, func(v) v.stdItems));
+		call waitFor with ("hwcollect: the i picker again", func() call pickerUp with (), done, 5);
+	end,
+	func(done) begin
+		call wtCheck with ("hwcollect: Writer number in the i list", call hcInfoItem with ("Writer number"), "no item");
+		call waitFor with ("hwcollect: the writer number slip", func() begin
+			local v := GetRoot().(hcSym).sameView;
+			v and v.viewCObject
+		end, func() begin
+			GetRoot().(hcSym).sameView:Close();
+			AddDelayedCall(done, nil, 400);
+		end, 5);
+	end,
+	// Delete samples...: one sample made unsent, so Delete all asks again
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		// (copies kept, put back after the deleting, for the soup download
+		// test that runs on this store next)
+		hcKept := [];
+		local c := app.soup:Query({validTest: func(e) e.kind = 'sample});
+		local k := c:Entry();
+		while k do begin
+			local f := Clone(k);
+			RemoveSlot(f, '_uniqueID);
+			RemoveSlot(f, '_modTime);
+			AddArraySlot(hcKept, f);
+			k := c:Next();
+		end;
+		local e := app.soup:Query({validTest: func(e) e.kind = 'sample}):Entry();
+		e.sent := nil;
+		EntryChangeXmit(e, app.appSymbol);
+		call tapCentre with (call findView with (app.statusBar, func(v) v.stdItems));
+		call waitFor with ("hwcollect: the i picker a third time", func() call pickerUp with (), done, 5);
+	end,
+	func(done) begin
+		call wtCheck with ("hwcollect: Delete samples in the i list", call hcInfoItem with ("Delete samples"), "no item");
+		call waitFor with ("hwcollect: the delete slip", func() begin
+			local v := GetRoot().(hcSym).deleteView;
+			v and v.viewCObject and v.countsView
+		end, func() AddDelayedCall(done, nil, 600), 5);
+	end,
+	func(done) begin
+		local slip := GetRoot().(hcSym).deleteView;
+		Print("hwcollect: the delete slip says " & slip.countsView.text);
+		call wtCheck with ("hwcollect: the counts shown", StrPos(slip.countsView.text, "2 samples, 1 not yet sent", 0), slip.countsView.text);
+		slip:Delete(true);
+		call wtCheck with ("hwcollect: Delete all asks again", slip.viewCObject and call hcSamples with () = 2, "deleted at once");
+		AddDelayedCall(done, nil, 600);
+	end,
+	call shotStep with ("hwcollect-delete"),
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		local slip := app.deleteView;
+		slip:Delete(nil);
+		call wtCheck with ("hwcollect: Delete sent left the unsent one", call hcSamples with () = 1, "count " & call hcSamples with ());
+		app:DoDelete();
+		AddDelayedCall(done, nil, 600);
+	end,
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		local slip := app.deleteView;
+		local old := Clone(app.settings.writer);
+		slip.newWriterBox:toggleCheck();
+		slip:Delete(true);
+		slip:Delete(true);
+		call wtCheck with ("hwcollect: Delete all, with a new number", call hcSamples with () = 0 and not StrEqual(app.settings.writer, old)
+			and StrLen(app.settings.writer) = 12, app.settings.writer);
+		foreach f in hcKept do app.soup:AddToDefaultStoreXmit(f, app.appSymbol);
+		call wtCheck with ("hwcollect: the samples put back", call hcSamples with () = 2, "count " & call hcSamples with ());
+		AddDelayedCall(done, nil, 600);
+	end,
+	// the note in the Notepad, as the writer sees it
+	func(done) begin
+		GetRoot().(hcSym):Close();
+		GetRoot().paperroll:Open();
+		AddDelayedCall(func() begin
+			local roll := GetRoot().paperroll;
+			if roll.viewCObject then roll:?ShowFoundItem(call hcNote with (), nil);
+			AddDelayedCall(done, nil, 1500);
+		end, nil, 1500);
+	end,
+	call shotStep with ("hwcollect-note"),
+	func(done) begin
+		Print("hwcollect: done, " & wtFailures & " failed");
+		HostQuit();
+	end];
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], func()			// "Daniel"
+	call waitFor with ("hwcollect: installed", func() GetRoot().(hcSym), wtNext, 60));
