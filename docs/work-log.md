@@ -9,6 +9,17 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-19: The Android application's files
+
+- An update of the application could go on booting from the old object
+  file: the copy in its private directory was replaced only when the size
+  differed, and the object file is padded, so that builds days apart are
+  all 5324800 bytes.  `AndroidMain.cpp` compares the bytes now, and writes
+  the new copy beside the old one and renames it.
+- The APK had no `english-words.bin`, so "Choose words that fit" had no
+  counts on Android.  `build_apk.py` packs it and the application copies
+  it out beside the object file, where `HostWordsFile` looks.
+
 ## 2026-12-19: The replay metrics' words kept apart
 
 - `tools.ReplayMetrics` failed now and then, most on a busy machine: its
