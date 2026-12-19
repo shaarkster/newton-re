@@ -249,6 +249,7 @@
 #include "power/host/HostPowerSwitch.h"
 #include "HostAppDefaults.h"
 #include "HostObjectsFile.h"
+#include "WordChooser.h"
 #include "HostRestart.h"
 #include "HostCStack.h"
 #include "FunctionProfiler.h"
@@ -1459,6 +1460,7 @@ main(int argc, char** argv)
 		SetColourScreen(true);					// (the Host panel's "Colour screen (next start)", kept beside the store)
 	if (ColourScreen())
 		depth = 8;								// (--colour: an eight-bit screen, its values a palette's)
+	LoadWordChooser(HostWordsFile(argv[0], romImage));
 	HostConfigureNewtWorld(romImage, heapSize, width, height, depth);
 	gNewtBootTestScript = script;
 	gScriptPath = script;
