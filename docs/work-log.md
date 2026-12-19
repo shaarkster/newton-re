@@ -9,6 +9,15 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-19: The replay metrics' words kept apart
+
+- `tools.ReplayMetrics` failed now and then, most on a busy machine: its
+  word journals paused 38 ticks between words, and the writer's timeout
+  (`timeoutCursiveOption`) is 40.  A stroke played a tick or two late had
+  the words before it read early, and "On" and "on", which score the same,
+  changed places.  The pause is now 98 ticks, each word read on its own;
+  the expected results are the same.
+
 ## 2026-12-18: A package that collects handwriting
 
 - `tools/hwcollect/`: `HWCollect.pkg` ("Writing Collector" in Extras) asks the

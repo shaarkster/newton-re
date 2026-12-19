@@ -206,9 +206,13 @@ def journal_bytes(labels, rate=100):
             size = 0x10 + 4 * len(pts) + 8
             strokes.append(struct.pack('>IIII', size, len(pts), down, up) + body + b'\0' * 8)
             t = up + 8
-        # a pause between words; three seconds after a control string, so
-        # that its dash is read on its own before the words begin
-        t += 180 if text.startswith('**') else 30
+        # a pause between words, well past the writer's timeout
+        # (userConfiguration.timeoutCursiveOption, 40 ticks), so that each
+        # word is read on its own: at 38 ticks in all, a stroke played a
+        # tick or two late had the words before it read early, and a tie
+        # ("On"/"on") went the other way; three seconds after a control
+        # string, so that its dash is read on its own before the words begin
+        t += 180 if text.startswith('**') else 90
     out = bytearray(struct.pack('>HHHH', 0, 1, len(strokes), rate) + b'\0' * 0x10)
     for s in strokes:
         out += s
