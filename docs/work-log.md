@@ -18,6 +18,23 @@ bugs and ROM bugs found on the way.
   changed places.  The pause is now 98 ticks, each word read on its own;
   the expected results are the same.
 
+## 2026-12-18: The pen overlay follows the pen calibration
+
+- On the Move the live ink thickened towards the right of the screen
+  into two lines with a gap, in every application, until the writing was
+  tidied (recognised, turned to ink text, or a sketch's pause).  Newton's
+  own picture (`kill -USR2 <newton>`: panel-N.pgm, once a second while the
+  owner wrote) was clean, so the second line was the pen overlay's: drawn
+  from the pen's raw place, while the Newton's ink goes through the pen
+  calibration, which on the Move's store scales x about 1% below the
+  factory's (16197 against 16384).
+- `HostTabletCalibrated8` (hal/host/HostTablet.h) applies the driver's
+  calibration to a window point, the shim `HostWindowCalibrated8` gives it
+  to the window, and the overlay's points go through it and the new
+  `PanelTurn::ImagePoint8` (Point8 undone; host.PanelTurn checks the round
+  trip for every pixel and turn).  The owner: "single line now, no
+  doubling".
+
 ## 2026-12-18: A package that collects handwriting
 
 - `tools/hwcollect/`: `HWCollect.pkg` ("Writing Collector" in Extras) asks the
