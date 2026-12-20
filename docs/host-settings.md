@@ -214,7 +214,19 @@ which the host had nothing behind, is gone from the list
   `docs/recognition/README.md` "Tracing a session"); the same as
   `NEWTON_TRACE_ROSETTA`, `NEWTON_TRACE_CURSIVE`, `NEWTON_TRACE_ARBITER` and
   `NEWTON_TRACE_INKWORDS`
-  together, switched as newton runs.
+  together, switched as newton runs.  Nothing written while a form with a
+  password line is open is traced, nor the pen recorded (below).
+
+**Passwords.**  While a form with a password line is open, and for two
+seconds after, nothing that is written is recorded: not the traces, whoever
+turned them on, not our own reader's words, not the pen - Android's `pen-*.log` or
+the reMarkable's (`NEWTON_RM_PENLOG`) - whose strokes are the password as
+much as the words are, taps on the on-screen keyboard too.  The form says so:
+`HostPasswordForm(true)` as it opens, `(nil)` when it has closed
+(`host/HostPasswordForm.h`); the mail account's does (`comms/host/HostMail.ns`),
+and its password lines are `_noAutoAdd`, so what is read there is not added
+to the writer's own words.  A new form with a password must do the same.  NOT
+YET: the ROM's own PIN pad (`protoPin`), whose taps the pen's files still hold.
 
 Nothing on the page is kept: each tool starts off at every boot.  A new
 developer tool goes here (a control in `HostDeveloper.ns`'s panel, a

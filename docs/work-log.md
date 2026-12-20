@@ -9,6 +9,16 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-19: Passwords kept out of every record of handwriting
+
+- "Log handwriting" gave a written password away in Rosetta's lines, and in
+  the pen's strokes: the Boox's `pen-*.log`, and the reMarkable's, which is
+  kept in every session.  While the mail account's form is open none of them
+  records anything (`host/HostPasswordForm.h`, `docs/host-settings.md`
+  "Passwords").
+- A word read in a password line was also added to the writer's own words
+  (`AutoAdd`), as any unknown word is: the lines are `_noAutoAdd` now.
+
 ## 2026-12-19: The ink reader made safer
 
 - A word written in a password line was logged by "Log our own reader's

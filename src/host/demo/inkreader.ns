@@ -3,7 +3,8 @@
 // reading stands, and the reader's is logged beside it on the standard error
 // ("reader: ... Ours read 2 strokes as "to" ...; Rosetta "to": logged"),
 // which the ctest looks for.  Then "not" written in a line with a
-// `passwordLine` slot, as the mail account's are, which may not be logged.
+// `passwordLine` slot, as the mail account's are, which may not be logged -
+// nor by the recognisers' traces, which the ctest has on.
 // Needs the reader's files (NEWTON_INKREADER): recognition.InkReader makes small ones.
 
 HostInclude("common.ns");			// waitFor, walkSetup
@@ -28,6 +29,7 @@ call walkSetup with (irName, func() begin
     irSlip := BuildContext({_proto: @179, viewBounds: {left: 20, top: 250, right: 300, bottom: 400}, viewJustify: 0,	// protoFloatNGo
       stepChildren: [{_proto: @189, label: "Password", viewBounds: {left: 8, top: 20, right: 270, bottom: 60},	// protoLabelInputLine
         viewJustify: 0, passwordLine: true, role: 'irLine}]});
+    HostPasswordForm(true);
     irSlip:Open();
     local line;
     foreach child in irSlip:ChildViewFrames() do if child.role = 'irLine then line := child.entryLine;

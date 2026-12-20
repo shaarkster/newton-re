@@ -1698,9 +1698,9 @@ function(newton_inkreader_test name files reading)
     add_test(NAME ${name} COMMAND newton --display 320x480 --headless 200
              --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/inkreader.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(${name} PROPERTIES TIMEOUT 300
-                         ENVIRONMENT "NEWTON_INKREADER=${files}"
+                         ENVIRONMENT "NEWTON_INKREADER=${files};NEWTON_TRACE_ROSETTA=1;NEWTON_TRACE_ARBITER=1"
                          PASS_REGULAR_EXPRESSION "Ours read [0-9]+ strokes as \"${reading}\".*Rosetta \"to\": logged.*inkreader: done"
-                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]")
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]|strokes as \"n|kinds: \"n")
 endfunction()
 newton_inkreader_test(host.NewtonInkReader ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "ooo")
 set_tests_properties(host.NewtonInkReader PROPERTIES FIXTURES_REQUIRED inkreader_files)

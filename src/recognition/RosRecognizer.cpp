@@ -25,6 +25,7 @@
 #include "RecogTrace.h"
 #include "WordChooser.h"
 #include "WordReader.h"
+#include "host/HostPasswordForm.h"
 #include "UserTasks.h"		// Sleep
 
 #include <string.h>
@@ -127,7 +128,7 @@ AskWordReader(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* scor
 	if (!UsingHostWordReader() || !AreaTakesWords())
 		return false;
 	// a reader that only watches logs every word: never a password's
-	if (HostWordReader()->fLog != nil && (gReaderPassword || CaretInPassword()))
+	if (HostWordReader()->fLog != nil && (HostPasswordFormOpen() || gReaderPassword || CaretInPassword()))
 		return false;
 	// what Rosetta leaves as ink stays ink unless the reader finds a word there
 	Boolean ink = count == 0 || scores[0] >= kWordReaderInkScore;

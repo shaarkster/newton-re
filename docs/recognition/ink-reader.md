@@ -64,8 +64,8 @@ error (newton.log on the reMarkable), whatever "Log handwriting" says:
 A password is not logged: nothing written in a view with a `passwordLine`
 slot, its own or that of a view it is in (as the mail account's lines have),
 nor anything while the caret is in one (`IsPasswordView`,
-`recognition/Areas.cpp`).  "Log handwriting", which is for finding faults,
-still logs what Rosetta reads there.
+`recognition/Areas.cpp`), nor anything at all while a form with a password is
+open (`docs/host-settings.md`, "Passwords").
 
 With "Log handwriting" on, Rosetta's own lines and the word chooser's are
 beside it, by the same clock.
