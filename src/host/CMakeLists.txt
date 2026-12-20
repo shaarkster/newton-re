@@ -1687,6 +1687,13 @@ set_tests_properties(host.NewtonWordChooser PROPERTIES TIMEOUT 300
                      PASS_REGULAR_EXPRESSION "chooser: [0-9]+ ms: \"to\" kept \"to\" after \"<s>\".*wordchooser: done, 0 failed"
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
 
+# "Correct the word before": the word before put right on the page as the next one is written
+add_test(NAME host.NewtonSecondThought COMMAND newton --display 320x480 --headless 200
+         --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/secondthought.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+set_tests_properties(host.NewtonSecondThought PROPERTIES TIMEOUT 300
+                     PASS_REGULAR_EXPRESSION "secondthought: done, 0 failed"
+                     FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+
 # "Words read by" and "Compare the readers" in the Developer panel, for
 # experiments (recognition/WordReader.h, docs/recognition/ink-reader.md): the
 # word chosen among both readers' readings, all of them logged, and a

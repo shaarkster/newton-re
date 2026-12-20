@@ -9,6 +9,14 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-20: The word before put right by the next one, as an experiment
+
+"Correct the word before" in the Developer panel: the word chooser keeps a word's best
+readings until the next word is read and chooses the two together; the word before is then put right on the
+page (`docs/recognition/word-chooser.md`, "Second thoughts"). Up to four words more right in 149, none
+made wrong. Tests: `recognition.WordChooser`, `host.NewtonSecondThought`, the panel's line in
+`host.NewtonWordsBy`. `TEditView::HandleWord` now says where a word put in at the caret went.
+
 ## 2026-12-19: A call made just after another is no longer hung up by it
 
 ctest `host.NewtonPhoneCall` failed now and then in a full run ("the second

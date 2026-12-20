@@ -52,6 +52,13 @@ brChoose := func(done) begin
         call brCheck with ("both", HostWordsBy() = 1 and userConfiguration.hostWordsBy = 1 and not userConfiguration.hostWordReader);
         local box := call findView with (GetRoot(), func(v) v.compareSwitch and v.viewCObject);
         local edges := box:Parent():GlobalBox();
+        local second := call findView with (GetRoot(), func(v) v.secondSwitch and v.viewCObject);
+        call brCheck with ("the word before's line", second and not second.viewValue
+          and second:GlobalBox().top >= box:GlobalBox().bottom and second:GlobalBox().bottom <= edges.bottom);
+        second:ToggleCheck();
+        call brCheck with ("the word before's switched on", userConfiguration.hostSecondThoughts);
+        second:ToggleCheck();
+        call brCheck with ("... and off", not userConfiguration.hostSecondThoughts);
         call brCheck with ("the lines in the panel", box:GlobalBox().bottom <= edges.bottom and picker:GlobalBox().bottom <= box:GlobalBox().top);
         call tapCentre with (box);
         call waitFor with ("wordsby: compared", func() HostComparingReaders(), func() begin

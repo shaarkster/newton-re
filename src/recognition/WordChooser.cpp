@@ -33,6 +33,10 @@ const double	kOursWeight			= 0.2;		// a natural logarithm under its best reading
 const double	kNotOurs			= 8;		// how far under it a word it does not have is, and the most any is
 const double	kNotRosettas		= 150;		// over Rosetta's best, what a word only the other has scores
 
+// ... and with the word after (docs/recognition/word-chooser.md, "Second thoughts")
+const long		kKept				= 12;		// of a word's readings
+const double	kMostSentence		= 2.5;		// what a neighbour can change a reading's value by, about
+
 enum { kNone = -1, kMixed = -2 };	// in place of a word's number: no word; letters and digits
 
 static uint8_t*			gFile = nullptr;
@@ -48,6 +52,21 @@ static double			gTotal;
 static long				gStart = kNone, gNumber = kNone;
 static bool				gUsing = false;
 static long				gBefore = kNone;		// the word before
+
+// A reading kept until the next word is there
+struct Kept
+{
+	double	fBase;					// what it is worth without the word before ...
+	double	fValue;					// ... and with it: the lower the better
+	long	fKey;
+	bool	fWord;					// written as a word is
+	char	fText[kMaxWord + 2];
+};
+static bool				gSecond = false;
+static Kept				gNow[kKept], gThen[kKept];		// this word's, the best first; the one before's, the one written first
+static long				gNowCount = 0, gThenCount = 0;
+static bool				gRevised = false;
+static char				gWas[kMaxWord + 2], gIs[kMaxWord + 2];
 
 
 static uint32_t
@@ -179,9 +198,9 @@ LoadWordChooser(const char* path)
 
 
 bool	HaveWordChooser(void)		{ return gWordCount > 0; }
-void	UseWordChooser(bool on)		{ gUsing = on; gBefore = gStart; }
+void	UseWordChooser(bool on)		{ gUsing = on; ForgetWordBefore(); }
 bool	UsingWordChooser(void)		{ return gUsing && gWordCount > 0; }
-void	ForgetWordBefore(void)		{ gBefore = gStart; }
+void	ForgetWordBefore(void)		{ gBefore = gStart; gThenCount = 0; gRevised = false; }
 
 const char*
 WordBefore(void)
@@ -236,21 +255,21 @@ KeyOf(const char* guess, char* word)
 }
 
 
-// The natural logarithm of the chance of the word after the one before,
-// falling back on how common it is
+// The natural logarithm of the chance of the word after `prior`, falling
+// back on how common it is; `isWord`: it is written as a word is
 static double
-Chance(long key, const char* word)
+ChanceAfter(long prior, long key, bool isWord)
 {
-	if (word[0] == 0 && key != gNumber)
+	if (!isWord && key != gNumber)
 		return log(kOddChance) - (key == kMixed ? kMixedPenalty : 0);
 	bool listed = key >= 0 && (gListed[key] || key == gNumber);
 	double alone = ((key >= 0 ? Count(gCounts[key]) : 0) + (listed ? 0.5 : 0.02)) / gTotal;
-	double before = gBefore >= 0 ? Count(gCounts[gBefore]) : 0;
+	double before = prior >= 0 ? Count(gCounts[prior]) : 0;
 	double chance = alone;
 	if (before > 0)
 	{
 		double both = 0;
-		uint32_t from = gPairStarts[gBefore], to = gPairStarts[gBefore + 1];
+		uint32_t from = gPairStarts[prior], to = gPairStarts[prior + 1];
 		while (key >= 0 && from < to)
 		{
 			uint32_t middle = (from + to) / 2;
@@ -268,6 +287,138 @@ Chance(long key, const char* word)
 		chance = (both + kBackOff * alone) / (before + kBackOff);
 	}
 	return log(chance) - (key == gNumber ? log(kNumberShare) : 0);
+}
+
+static double	Chance(long key, const char* word)	{ return ChanceAfter(gBefore, key, word[0] != 0); }
+
+
+// What a word written is for the next one: its number, or a sentence's start
+static long
+Context(long key, const char* text)
+{
+	size_t n = strlen(text);
+	return key < 0 ? (long) kNone : n > 0 && strchr(".?!", text[n - 1]) != nullptr ? gStart : key;
+}
+
+
+// A reading of this word kept, if it is one of the best
+static void
+Keep(double value, double chance, long key, bool isWord, const char* text)
+{
+	if (!gSecond || strlen(text) >= sizeof(gNow[0].fText))
+		return;
+	long at = gNowCount;
+	while (at > 0 && value < gNow[at - 1].fValue)
+		at--;
+	if (at >= kKept)
+		return;
+	if (gNowCount < kKept)
+		gNowCount++;
+	memmove(gNow + at + 1, gNow + at, (size_t) (gNowCount - 1 - at) * sizeof(Kept));
+	gNow[at].fBase = value + kLanguageWeight * chance;
+	gNow[at].fValue = value;
+	gNow[at].fKey = key;
+	gNow[at].fWord = isWord;
+	strcpy(gNow[at].fText, text);
+}
+
+
+static bool	SameWord(const char* a, const char* b);
+
+// The word before and this one chosen together: whether another reading of
+// that one is best, this one's values then being those after it.  Only a word
+// met in English, and more than other marks or capitals: nothing is known of what follows
+// a word that is none, and "cqptai7" would take the place of "captain".
+static bool
+Reconsider(void)
+{
+	long best = 0;
+	double least = 0;
+	for (long i = 0; i < gThenCount; i++)
+	{
+		if (i > 0 && (gThen[i].fKey < 0 || gThen[i].fKey == gNumber || SameWord(gThen[i].fText, gThen[0].fText)))
+			continue;
+		long prior = Context(gThen[i].fKey, gThen[i].fText);
+		double after = 0;
+		for (long j = 0; j < gNowCount; j++)
+		{
+			double value = gNow[j].fBase - kLanguageWeight * ChanceAfter(prior, gNow[j].fKey, gNow[j].fWord);
+			if (j == 0 || value < after)
+				after = value;
+		}
+		if (i == 0 || gThen[i].fValue + after < least - 1e-9)
+		{
+			least = gThen[i].fValue + after;
+			best = i;
+		}
+	}
+	if (best == 0)
+		return false;
+	strcpy(gWas, gThen[0].fText);
+	strcpy(gIs, gThen[best].fText);
+	gBefore = Context(gThen[best].fKey, gThen[best].fText);
+	for (long j = 0; j < gNowCount; j++)
+		gNow[j].fValue = gNow[j].fBase - kLanguageWeight * ChanceAfter(gBefore, gNow[j].fKey, gNow[j].fWord);
+	return true;
+}
+
+
+void	UseSecondThoughts(bool on)		{ gSecond = on; gThenCount = 0; gRevised = false; }
+bool	UsingSecondThoughts(void)		{ return gSecond && gWordCount > 0; }
+
+bool
+SecondThought(const char** was, const char** now)
+{
+	*was = gWas;
+	*now = gIs;
+	return gRevised;
+}
+
+
+// Those waiting for the next word to be written: words are read several at a
+// time, before the first of them is on the page
+struct Waiting { char fWas[kMaxWord + 2], fNow[kMaxWord + 2], fWord[kMaxWord + 2]; };
+static Waiting	gWaiting[8];
+static long		gWaitingCount = 0;
+
+// The same but for the first letter's capital, which the page may have put there
+static bool
+AsWritten(const char* a, const char* b)
+{
+	return Lower(*a) == Lower(*b) && (*a == 0 || strcmp(a + 1, b + 1) == 0);
+}
+
+
+void
+RememberSecondThought(const char* was, const char* now, const char* word)
+{
+	const long most = (long) (sizeof(gWaiting) / sizeof(gWaiting[0]));
+	if (gWaitingCount == most)
+		memmove(gWaiting, gWaiting + 1, (size_t) --gWaitingCount * sizeof(Waiting));
+	Waiting* w = &gWaiting[gWaitingCount++];
+	snprintf(w->fWas, sizeof(w->fWas), "%s", was);
+	snprintf(w->fNow, sizeof(w->fNow), "%s", now);
+	snprintf(w->fWord, sizeof(w->fWord), "%s", word);
+}
+
+
+bool
+TakeSecondThought(const char* before, const char* word, char* now, size_t room)
+{
+	for (long i = 0; i < gWaitingCount; i++)
+		if (AsWritten(gWaiting[i].fWord, word))
+		{
+			bool same = AsWritten(gWaiting[i].fWas, before);
+			snprintf(now, room, "%s", gWaiting[i].fNow);
+			if (before[0] != gWaiting[i].fWas[0] && now[0] >= 'a' && now[0] <= 'z')
+				now[0] = (char) (now[0] - 'a' + 'A');
+			// done with, whether or not it is still to be put right, and
+			// so are those before it, whose words went elsewhere
+			gWaitingCount -= i + 1;
+			memmove(gWaiting, gWaiting + i + 1, (size_t) gWaitingCount * sizeof(Waiting));
+			return same;
+		}
+	return false;
 }
 
 
@@ -379,11 +530,30 @@ FarFromOurs(const char* word, const char* const* ours, const float* chances, lon
 }
 
 
+// A word of the lists spelt as it is written: with the first guess's capital and end mark
+static void
+SpellAs(const char* guess, const char* word, char* out, size_t room)
+{
+	size_t length = strlen(guess);
+	snprintf(out, room, "%s", word);
+	if (strlen(out) >= 4 && guess[0] >= 'A' && guess[0] <= 'Z')
+		out[0] = (char) (out[0] - 'a' + 'A');
+	size_t n = strlen(out);
+	if (length > 1 && strchr(".,?!;:", guess[length - 1]) != nullptr && n + 1 < room)
+	{
+		out[n] = guess[length - 1];
+		out[n + 1] = 0;
+	}
+}
+
+
 bool
 ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
 		   const char* const* ours, const float* chances, long ourCount)
 {
 	out[0] = 0;
+	gRevised = false;
+	gNowCount = 0;
 	if (!HaveWordChooser() || count < 1)
 		return false;
 	if (count > kMaxGuesses)
@@ -409,8 +579,10 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		{
 			char word[kMaxWord];
 			keys[i] = KeyOf(words[i], word);
-			double value = scores[i] / 100.0 - kLanguageWeight * Chance(keys[i], word)
+			double chance = Chance(keys[i], word);
+			double value = scores[i] / 100.0 - kLanguageWeight * chance
 						 + kOursWeight * FarFromOurs(words[i], ours, chances, ourCount);
+			Keep(value, chance, keys[i], word[0] != 0, words[i]);
 			if (i == 0 || value < best)
 			{
 				best = value;
@@ -430,8 +602,10 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 			char word[kMaxWord];
 			long ourKey = KeyOf(ours[i], word);
 			keys[allKeys++] = ourKey;
-			double value = (scores[0] + kNotRosettas) / 100 - kLanguageWeight * Chance(ourKey, word)
+			double chance = Chance(ourKey, word);
+			double value = (scores[0] + kNotRosettas) / 100 - kLanguageWeight * chance
 						 + kOursWeight * FarFromOurs(ours[i], ours, chances, ourCount);
+			Keep(value, chance, ourKey, word[0] != 0, ours[i]);
 			if (value < best)
 			{
 				best = value;
@@ -468,10 +642,20 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 					said = said || keys[j] == candidate;
 				if (said)
 					continue;
-				double value = (scores[i] + kRepairCost * slips) / 100 - kLanguageWeight * Chance(candidate, word);
-				if (value >= best)
+				double chance = Chance(candidate, word);
+				double value = (scores[i] + kRepairCost * slips) / 100 - kLanguageWeight * chance;
+				if (value >= best + (gSecond ? kMostSentence : 0))
 					continue;
 				value += kOursWeight * FarFromOurs(word, ours, chances, ourCount);
+				bool kept = false;				// (a slip from another guess too: the nearer)
+				for (long j = 0; j < gNowCount; j++)
+					kept = kept || (gNow[j].fKey == candidate && gNow[j].fValue <= value);
+				if (gSecond && !kept)
+				{
+					char spelling[kMaxWord + 2];
+					SpellAs(words[0], word, spelling, sizeof(spelling));
+					Keep(value, chance, candidate, true, spelling);
+				}
 				if (value < best)
 				{
 					best = value;
@@ -481,25 +665,33 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		}
 	}
 
-	size_t length = strlen(words[0]);
-	char mark = length > 1 && strchr(".,?!;:", words[0][length - 1]) != nullptr ? words[0][length - 1] : 0;
 	if (repaired != kNone)
-	{
-		// spelt as the list has it, with the first guess's capital and end mark
-		snprintf(out, room, "%s", gWords[repaired]);
-		if (strlen(out) >= 4 && words[0][0] >= 'A' && words[0][0] <= 'Z')
-			out[0] = (char) (out[0] - 'a' + 'A');
-		size_t n = strlen(out);
-		if (mark != 0 && n + 1 < room)
-		{
-			out[n] = mark;
-			out[n + 1] = 0;
-		}
-	}
+		SpellAs(words[0], gWords[repaired], out, room);
 	else
 		snprintf(out, room, "%s", chosenOurs != kNone ? ours[chosenOurs] : words[chosen]);
 
-	length = strlen(out);
-	gBefore = key < 0 ? kNone : length > 0 && strchr(".?!", out[length - 1]) != nullptr ? gStart : key;
-	return repaired != kNone || chosenOurs != kNone || chosen != 0;
+	if (gSecond)
+	{
+		if (gNowCount == 0 || strcmp(gNow[0].fText, out) != 0)
+		{
+			gNowCount = 0;						// left as it is
+			Keep(0, 0, key, false, out);
+		}
+		gRevised = gThenCount > 0 && gNowCount > 0 && Reconsider();
+		long best = 0;
+		for (long i = 1; gRevised && i < gNowCount; i++)
+			if (gNow[i].fValue < gNow[best].fValue)
+				best = i;
+		gThenCount = gNowCount;
+		memcpy(gThen, gNow, (size_t) gNowCount * sizeof(Kept));
+		if (gRevised)
+		{
+			gThen[0] = gNow[best];				// the one written first
+			gThen[best] = gNow[0];
+			key = gNow[best].fKey;
+			snprintf(out, room, "%s", gNow[best].fText);
+		}
+	}
+	gBefore = Context(key, out);
+	return strcmp(out, words[0]) != 0;
 }

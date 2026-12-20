@@ -674,6 +674,14 @@ RosRecCheckWords(char** words, UniChar* scores, ULong strokes, ULong count)
 		if (RosTracing())
 			fprintf(stderr, "chooser: %.0f ms: \"%s\" %s \"%s\" after \"%s\", %.0f ms\n", RecogTraceMs(), words[0],
 					other ? "->" : "kept", chosen, before, RecogTraceMs() - start);
+		const char* was;
+		const char* now;
+		if (SecondThought(&was, &now))
+		{
+			RememberSecondThought(was, now, chosen);
+			if (RosTracing())
+				fprintf(stderr, "chooser: %.0f ms: \"%s\" before \"%s\" is \"%s\" after all\n", RecogTraceMs(), was, chosen, now);
+		}
 		// the chosen one first; then our reader's best, for the corrector; then Rosetta's
 		if (answered && strcmp(answer.fWords[0], chosen) != 0)
 		{

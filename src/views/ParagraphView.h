@@ -409,6 +409,7 @@ public:
 	// a dropped clipping, an ink word split off another - which the
 	// view is sent as command 0x4d.
 	Boolean		InkWordCommand(RefArg cmd);				// ROM 0x0016c658 RealDoCommand__14TParagraphViewFRC6RefVar +0x134c (aeInkWord)
+	void		CorrectWordBefore(long offset, const UniChar* word);	// HOST ONLY (recognition/WordChooser.h)
 	virtual long	HandleInkWord(RefArg cmd, Boolean reallyDoIt);	// ROM 0x001722a4 HandleInkWord__14TParagraphViewFRC6RefVarUc
 	Boolean		WordCommand(RefArg cmd);				// ROM 0x0016c658 RealDoCommand__14TParagraphViewFRC6RefVar +0xbc (aeWord)
 	// Deferred recognition (Rerecognize.h): the ink word at the command's

@@ -31,6 +31,13 @@
 				sure each is of it, and a word only one has loses; a first
 				guess without a letter in it - a number, a mark - stands.
 
+				With second thoughts on (an experiment, the Developer panel's
+				"Correct the word before") a word's dozen best are kept till
+				the next one is read, and the two are chosen together: "gavel"
+				before "us" is "gave" after all.  What is already on the page
+				is put right when the next word is put there (TParagraphView::
+				WordCommand), if it is still as it was written.
+
 				The counts are in english-words.bin (src/recognition/data, made
 				by tools/recognition/wordcounts.py); without it there is no
 				chooser and no checkbox.  What it gains and how it was tuned:
@@ -60,5 +67,12 @@ bool		ChooseWord(char** words, const unsigned short* scores, long count, char* o
 					   const char* const* ours = nullptr, const float* chances = nullptr, long ourCount = 0);
 void		ForgetWordBefore(void);					// the next word starts a sentence
 const char*	WordBefore(void);						// "<s>" at a sentence's start, "" for what is no word
+
+void		UseSecondThoughts(bool on);
+bool		UsingSecondThoughts(void);
+bool		SecondThought(const char** was, const char** now);	// the last ChooseWord's of the word before: ==> whether it is another now
+void		RememberSecondThought(const char* was, const char* now, const char* word);	// to be put right when `word` is written after it
+// `word` has been written after `before`: ==> whether that is to be put right, as `now`
+bool		TakeSecondThought(const char* before, const char* word, char* now, size_t room);
 
 #endif	/* __WORDCHOOSER_H */

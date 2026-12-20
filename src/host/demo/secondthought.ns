@@ -1,0 +1,58 @@
+// "Correct the word before" (recognition/WordChooser.h, "Second thoughts"), on
+// the page: ctest host.NewtonSecondThought.
+//
+//   build/host/host/newton --display 320x480 --headless 200 --script src/host/demo/secondthought.ns
+//
+// The chooser's thoughts are given to it (HostSecondThought): what it thinks
+// is test_WordChooser's.  Words written on one line: the one before is put right as the next one is
+// written, the caret and the words' readings staying right; one that was
+// changed meanwhile is left alone; Undo takes back the last word and what it put right.
+//
+// Prints "secondthought: <step>: ok" or "FAILED", and "secondthought: done, N failed".
+
+HostInclude("common.ns");			// waitFor, walkSetup
+HostInclude("walkhelpers.ns");		// findView
+HostInclude("penhelpers.ns");		// penWriteWord, penFindPara
+
+stFailures := 0;
+
+stCheck := func(what, ok)
+  begin
+    if not ok then stFailures := stFailures + 1;
+    Print("secondthought: " & what & (if ok then ": ok" else ": FAILED"));
+  end;
+
+stWrite := func(word, x, text, done) begin
+  call penWriteWord with (word, x, 200);
+  IdleStrokes();
+  call waitFor with ("secondthought: " & text, func() begin
+      local v := call penFindPara with (GetRoot(), "");
+      v and StrEqual(v.text, text);
+    end, func() call done with (call penFindPara with (GetRoot(), "")), 30);
+end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin		// "Daniel" in ADB key codes
+  HostUseSecondThoughts(true);
+  call stWrite with ("to", 30, "to", func(v) begin
+    HostSecondThought("to", "ton", "not");
+    call stWrite with ("not", 90, "ton not", func(v) begin
+      local info := correctInfo:Find(v, 0);
+      call stCheck with ("its readings stay with it", info and StrEqual(info.words[0].word, "ton") and info.start = 0 and info.stop = 3);
+      info := correctInfo:Find(v, 4);
+      call stCheck with ("the next word's are its own", info and StrEqual(info.words[0].word, "not") and info.start = 4 and info.stop = 7);
+      // the writer has changed "not" since
+      HostSecondThought("no", "on", "to");
+      call stWrite with ("to", 170, "ton not to", func(v) begin
+        call stCheck with ("a changed word is left alone", true);
+        HostSecondThought("to", "too", "on");
+        call stWrite with ("on", 230, "ton not too on", func(v) begin
+          call tapAt with (180, 460);			// Undo
+          call waitFor with ("secondthought: undone", func() StrEqual(v.text, "ton not to"), func() begin
+            Print("secondthought: done, " & NumberStr(stFailures) & " failed");
+            HostQuit();
+          end, 30);
+        end);
+      end);
+    end);
+  end);
+end);

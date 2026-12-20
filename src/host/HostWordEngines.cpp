@@ -18,6 +18,7 @@
 #include "android/HostBooxReader.h"
 #endif
 #include "NewtWorld.h"
+#include "Unicode.h"
 #include "Frames.h"
 #include "ObjectHeap.h"
 #include "Interpreter.h"
@@ -142,6 +143,29 @@ FHostUseWordChooser(RefArg /*rcvr*/, RefArg on)
 	return NILREF;
 }
 
+// HostUseSecondThoughts(on): the next word may put the one before it right
+static Ref
+FHostUseSecondThoughts(RefArg /*rcvr*/, RefArg on)
+{
+	UseSecondThoughts(NOTNIL(on));
+	return NILREF;
+}
+
+// HostSecondThought(was, now, word): as if the chooser had had one (a test's)
+static Ref
+FHostSecondThought(RefArg /*rcvr*/, RefArg was, RefArg now, RefArg word)
+{
+	char text[3][72];
+	const RefVar* given[3] = { &was, &now, &word };
+	for (int i = 0; i < 3; i++)
+	{
+		ConvertFromUnicode(GetCString(*given[i]), text[i], kMacRomanEncoding, 71);
+		text[i][71] = 0;
+	}
+	RememberSecondThought(text[0], text[1], text[2]);
+	return NILREF;
+}
+
 
 void
 HostInstallWordEngines(void)
@@ -156,6 +180,8 @@ HostInstallWordEngines(void)
 		{ "HostComparingReaders", (void*) FHostComparingReaders, 0 },
 		{ "HostWordChooserTitle", (void*) FHostWordChooserTitle, 0 },
 		{ "HostUseWordChooser", (void*) FHostUseWordChooser, 1 },
+		{ "HostUseSecondThoughts", (void*) FHostUseSecondThoughts, 1 },
+		{ "HostSecondThought", (void*) FHostSecondThought, 3 },
 		{ "HostWordEngines", (void*) FHostWordEngines, 0 },
 	};
 	for (const auto& native : kNatives)

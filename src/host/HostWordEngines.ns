@@ -150,6 +150,25 @@
 				inherited:?viewSetupFormScript();
 			 end,
 			 valueChanged: func() HostCompareReaders(viewValue)});
+		if HostWordChooserTitle() then begin
+			AddArraySlot(steps,
+				{_proto: @164,											// protoCheckbox
+				 viewBounds: {left: 10, top: top + 44, right: -10, bottom: top + 62},
+				 viewJustify: 48,
+				 text: "Correct the word before",
+				 buttonValue: true,
+				 viewValue: nil,
+				 secondSwitch: true,
+				 viewSetupFormScript: func() begin
+					viewValue := userConfiguration.hostSecondThoughts;
+					inherited:?viewSetupFormScript();
+				 end,
+				 valueChanged: func() begin
+					SetUserConfig('hostSecondThoughts, if viewValue then true else nil);
+					HostUseSecondThoughts(viewValue);
+				 end});
+			panel.height := panel.height + 22;
+		end;
 		panel.stepChildren := steps;
 		panel.height := panel.height + 46;
 		panel.viewBounds := {left: 0, top: 0, right: 0, bottom: panel.height};
@@ -162,7 +181,10 @@
 		local chooser := HostWordChooserTitle();
 		HostUseWordsBy(:WordsByNow());
 		:AddToDeveloper();
-		if chooser then HostUseWordChooser(userConfiguration.hostWordChooser);
+		if chooser then begin
+			HostUseWordChooser(userConfiguration.hostWordChooser);
+			HostUseSecondThoughts(userConfiguration.hostSecondThoughts);
+		end;
 		if Length(engines) = 0 and not reader and not chooser then return nil;
 		local values := [];
 		foreach e in engines do AddArraySlot(values, e.value);

@@ -41,6 +41,40 @@ or a move to another place in the text is not seen (NOT YET).
 With "Words read by: Rosetta + Ink" in the Developer panel the readings of the project's own reader compete
 too (`ink-reader.md`, "Both readers together").
 
+## Second thoughts
+
+With "Correct the word before" checked in the Developer panel (an experiment, off
+at first; `hostSecondThoughts` in the user configuration) a word is also
+chosen by the one after it.  A word's dozen best readings are kept; when the
+next word is read, the two are chosen together, each reading of the first with the second's best after
+it (`Reconsider`).  "gavel" then "us" is "gave us".  Once is all: the word after that changes nothing
+in the first.  It is only ever changed to another word met in English: not to what is no
+word, a number, or the same word with other marks or capitals.
+
+The word before is on the page by then.  It is put right when the next word is
+written there (`TParagraphView::CorrectWordBefore`), through the insert
+the corrector uses, so that its other readings stay with it and Undo takes back
+the new word and the correction together.  Only when the word just before on the same paragraph is still what was
+written: one the writer has corrected, scrubbed or written elsewhere is left
+alone.  Numbers, drawings and passwords take no part.
+
+It needs "Choose words that fit" (or "Rosetta + Ink").
+
+What it gains, the same writer's words on the Boox and the Move, 12 to 20 December 2026
+(right without it, right with it; no word that was right was made wrong):
+
+| | Words | Rosetta alone | Rosetta + Ink |
+|---|---|---|---|
+| Boox 12-12 | 146 | 136, 137 | 139, 139 |
+| Boox 12-16 | 129 | 119, 121 | 123, 124 |
+| Boox 12-17 | 128 | 116, 118 | 121, 122 |
+| Move 12-17 | 147 | 141, 142 | 143, 145 |
+| Move 12-20 | 149 | 121, 122 | 133, 135 |
+| Boox 12-20 | 149 | 118, 122 | 139, 140 |
+
+Before it was held to words met in English it made "captain" "cqptai7" and "every" "eœny": a word after
+a word that is none is judged by how common it is alone, which is more than after most words.
+
 ## The counts
 
 `src/recognition/data/english-words.bin` (2.4 MB; 73,849 words, 362,088 pairs)
@@ -84,6 +118,7 @@ thirty times faster.
 ctest `recognition.WordChooser`, which also chooses for a file of guesses
 (`test_WordChooser english-words.bin guesses.txt`: how the table was made), and
 `host.NewtonWordChooser` (`src/host/demo/wordchooser.ns`: the checkbox, and a
-written word).  With "Log handwriting" on, each word prints
+written word); `host.NewtonSecondThought` (`secondthought.ns`: the word before put
+right on the page).  With "Log handwriting" on, each word prints
 
     chooser: 12345 ms: "son" -> "sun" after "the", 3 ms

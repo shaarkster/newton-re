@@ -15,6 +15,7 @@
 #include "Words.h"			// IsPunctSymbol
 #include "WordInfo.h"		// kWordInfoIsInk
 #include "CorrectInfo.h"
+#include "WordChooser.h"
 #include "WordList.h"
 #include "Learning.h"		// AddAutoAdd		// TWordList, the try string
 #include "Controller.h"		// AreStrokesAfterUnit
@@ -6543,6 +6544,9 @@ TParagraphView::WordCommand(RefArg cmd)
 			SetFrameSlot(spec, RSSYMinsertitems, RefVar(unit->WordInfo()));
 			if (InsertItemsAtCaret(spec))
 			{
+				TView* caret = gRootView->fCaretView;
+				if (UsingSecondThoughts() && caret != nil && caret->DerivedFrom(clParagraphView))
+					((TParagraphView*) caret)->CorrectWordBefore(RINT(RefVar(GetFrameSlot(spec, RSSYMinsertoffset))), text);
 				CommandSetResult(cmd, 1);
 				RestoreRemoteForCorrector(remote);
 				// ROM BUG (fixed): the word's handle is kept here too.  The
@@ -6563,6 +6567,8 @@ TParagraphView::WordCommand(RefArg cmd)
 		{
 			if (gAddWordInfo)
 				AddWordInfo(this, offset, offset + length, unit);
+			if (UsingSecondThoughts())
+				CorrectWordBefore(offset, text);
 			CommandSetResult(cmd, 1);
 			handled = true;
 		}
@@ -6573,6 +6579,53 @@ TParagraphView::WordCommand(RefArg cmd)
 	if (!handled)
 		return TView::RealDoCommand(cmd);
 	return true;
+}
+
+
+// HOST ONLY (WordChooser.h): `word` has been written at `offset`.  When the
+// chooser has thought again about the word before it, and that is still there
+// as it was, it is put right the way the corrector does it: the readings stay
+// with it, and Undo takes it back with the word just written.
+void
+TParagraphView::CorrectWordBefore(long offset, const UniChar* word)
+{
+	RefVar text(Text());
+	const UniChar* chars = GetCString(text);
+	const long length = Ustrlen(chars);
+	if (offset < 0 || offset > length)
+		return;
+	while (offset < length && chars[offset] == ' ')		// (at the caret: the space put in with it)
+		offset++;
+	long stop = offset;
+	while (stop > 0 && chars[stop - 1] == ' ')
+		stop--;
+	long start = stop;
+	while (start > 0 && !IsWhiteSpace(chars[start - 1]) && chars[start - 1] != 0xF701)
+		start--;
+	const long kMost = 72;
+	if (stop == offset || start == stop || stop - start >= kMost || Ustrlen(word) >= (ULong) kMost)
+		return;
+	UniChar there[kMost];
+	BlockMove(chars + start, there, (stop - start) * (long) sizeof(UniChar));
+	there[stop - start] = 0;
+	char before[kMost], after[kMost], now[kMost + 2];
+	ConvertFromUnicode(there, before, kMacRomanEncoding, kMost - 1);
+	ConvertFromUnicode(word, after, kMacRomanEncoding, kMost - 1);
+	before[kMost - 1] = after[kMost - 1] = 0;
+	if (!TakeSecondThought(before, after, now, sizeof(now)))
+		return;
+	RefVar item(MakeString(now));
+	RefVar info(FindWordInfo(this, start));
+	if (NOTNIL(info))
+	{
+		RefVar readings(DeepClone(info));
+		if (FindMatchingWord(readings, item) >= 0)
+			MoveWordFirst(readings, item);
+		else
+			InsertWordInterp(readings, RefVar(MakeWordInterp(item)), 0);
+		item = readings;
+	}
+	DoInsertItems(this, item, false, true, start, stop - start, false, RefVar(NILREF));
 }
 
 
