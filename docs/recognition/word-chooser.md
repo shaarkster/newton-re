@@ -34,9 +34,12 @@ letters is repaired only shape for shape and only to a very common word: that is
 how "IO" and "1e" become "to".  A repaired word takes the first guess's
 capital and end mark.
 
-Left as they are: numbers, what Rosetta leaves as ink (900 or worse), and fields that
-take no words.  The word before is the chooser's own last choice, so a correction
+Left as they are: numbers, what Rosetta leaves as ink (900 or worse), fields that
+take no words, and passwords, which are not remembered as the word before either.  The word before is the chooser's own last choice, so a correction
 or a move to another place in the text is not seen (NOT YET).
+
+With "Use Ink Reader with Rosetta" the readings of the project's own reader compete
+too (`ink-reader.md`, "Both readers together").
 
 ## The counts
 

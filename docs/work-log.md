@@ -55,6 +55,21 @@ against the pretend module only, not yet on a telephone.
 - ctest `recognition.InkReader`, a tiny network made in the test;
   `host.NewtonInkReader` uses it, so it runs without the real one's files.
 
+## 2026-12-20: Our own reader used with Rosetta
+
+- "Use Ink Reader with Rosetta" in the Handwriting Recognition slip, off until
+  ticked: the word chooser chooses among both readers' readings.  On two
+  test sets of 275 words: Rosetta 247 right, the chooser 256, both 264
+  (`docs/recognition/ink-reader.md`, "Both readers together").  Not yet tried on
+  a tablet.
+- `ChooseWord` takes a second reader's readings, `UseBothReaders`
+  (`WordReader.h`) has a reader that only watches asked as well.
+- The slip's checkboxes were 6 pixels wider than the slip.
+- The word chooser (with "Choose words that fit" as well) no longer touches
+  what is written as a password: it could change it, and the trace of the
+  next word named it as the word before.
+- ctest `host.NewtonBothReaders`.
+
 ## 2026-12-19: The Android application's files
 
 - An update of the application could go on booting from the old object

@@ -2,9 +2,13 @@
 
 The project's own reader of handwritten words (`recognition/InkReader.h`),
 meant in time to read the Newton's writing as well as Rosetta does or better.
-For now it only **watches**: each word Rosetta reads is read again by ours,
-and both readings are logged, so the two can be compared over real writing.
-What appears on the screen is Rosetta's.
+It can be used in two ways, each with a checkbox, both off until ticked:
+
+- "Log our own reader's words": it only **watches**.  Each word Rosetta reads
+  is read again by ours, and both readings are logged, so the two can be
+  compared over real writing.  What appears on the screen is Rosetta's.
+- "Use Ink Reader with Rosetta": the word is **chosen from both readers'
+  readings** ("Both readers together", below).
 
 ## How it reads
 
@@ -49,10 +53,11 @@ newton looks for them in the folder `NEWTON_INKREADER` names, else in
 ## In newton (`host/HostInkReader.cpp`)
 
 It is the host's word reader (`recognition/WordReader.h`) where the host has
-no other (the Boox has its own, which goes first), so its checkbox, "Log our
-own reader's words", is the one under the letter set in the Handwriting
-Recognition slip, off until ticked, and like the Boox's it works with
-"Printing".  It is a reader that only watches (`SWordReader::fLog`):
+no other (the Boox has its own, which goes first), so its checkboxes are
+under the letter set in the Handwriting Recognition slip, and like the Boox's
+they work with "Printing".
+
+With "Log our own reader's words" it only watches (`SWordReader::fLog`):
 Rosetta's reading is handed on as it is, the writer is never kept waiting,
 and ours reads on a thread of its own at a lower priority (on Linux) - on
 the reMarkable Move about 66 ms a word, on the second core.  If it falls 8
@@ -61,7 +66,7 @@ error (newton.log on the reMarkable), whatever "Log handwriting" says:
 
     reader: 4617514 ms: Ours read 3 strokes as "to" "To" "Ho" "ta" "lo"; Rosetta "to": logged, 11 ms (asked 11 ms before)
 
-A password is not logged: nothing written in a view with a `passwordLine`
+A password is neither logged nor shown to it, whichever box is ticked: nothing written in a view with a `passwordLine`
 slot, its own or that of a view it is in (as the mail account's lines have),
 nor anything while the caret is in one (`IsPasswordView`,
 `recognition/Areas.cpp`), nor anything at all while a form with a password is
@@ -73,6 +78,45 @@ beside it, by the same clock.
 The reader's mutex and condition variable are never destroyed: the thread
 still waits on them when newton exits, and glibc's `pthread_cond_destroy`
 waits for its waiters, so a static one hung newton at exit.
+
+## Both readers together
+
+With "Use Ink Reader with Rosetta" (`userConfiguration.hostBothReaders`; there
+when the word chooser's counts are too) the word chooser
+(`word-chooser.md`) chooses among Rosetta's readings, ours and its own
+repairs, "Choose words that fit" ticked or not.  To its sum for a
+word it adds 0.2 times how far the word is under our best reading (natural
+logarithms; 8 at most, and for a word we do not have).  A word only we have
+counts as 150 over Rosetta's best score.  Two readings are the same word when their letters
+and figures are, capitals and marks aside.
+
+Left to Rosetta alone: a first guess without a letter in it (a number, a
+mark), what it leaves as ink, and passwords.  Our best reading, when another
+was chosen, is the corrector's second, before the rest of Rosetta's.
+
+newton waits for our reading here, the other tasks running meanwhile, so the
+ink is still drawn: 4 to 13 ms on a desktop, about 66 ms expected on the Move
+(NOT YET tried there).  After `kWordReaderTimeout` the word is chosen from
+Rosetta's alone.  Words waiting only to be logged are dropped for it.  With "Log
+handwriting" or the first checkbox on, each word prints
+
+    reader: 592914 ms: Ours read 3 strokes as "to"/4.45 "To"/-1.10; Rosetta "to"/0: chosen among, 13 ms
+
+What it gains, one writer's words, right when the letters are; our network
+`tuned1`, which was tuned on another session of the same writer's:
+
+| Words | | Rosetta | Ours | The chooser | Both |
+|---|---|---|---|---|---|
+| A passage on the Boox, 2026-12-17 | 128 | 109 | 120 | 115 | 121 |
+| A session on the Move, 2026-12-17 | 147 | 138 | 139 | 141 | 143 |
+| Together | 275 | 247 | 259 | 256 | 264 |
+
+Neither was used to choose the weights, but leaving numbers and marks to Rosetta
+came from looking at the second, which is so not quite a blind test.  Against
+the chooser it made two words of the first worse ("time",
+"went") and one of the second ("and").  On all 971 choices tried (with two
+networks) newton's chooser chose as the experiment it was made from, but for three: two
+from its counts being rounded, one from a misspelling its counts leave out.
 
 ## Tools and tests
 
@@ -89,6 +133,11 @@ waits for its waiters, so a static one hung newton at exit.
   written in a password line, not logged.  `host.NewtonInkReader.real` is the
   same with the real one, registered only when the CMake cache's
   `NEWTON_INKREADER_FILES` names a folder with the two files.
+- ctest `host.NewtonBothReaders` (`src/host/demo/bothreaders.ns`; `.real` as
+  above): the slip's three checkboxes, the third ticked, "to" chosen from both
+  readers' readings, a password's "not" not shown to ours.
+- `test_WordChooser english-words.bin guesses.txt` takes our readings too,
+  after a `||`.
 
 ## How it compares so far
 

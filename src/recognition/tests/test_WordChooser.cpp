@@ -4,7 +4,8 @@
 //   test_WordChooser english-words.bin			the checks
 //   test_WordChooser english-words.bin guesses.txt	a choice for each line of
 //       a file, "word<TAB>score<TAB>word<TAB>score..." in the order written:
-//       how docs/recognition/word-chooser.md's numbers are made
+//       how docs/recognition/word-chooser.md's numbers are made; after a
+//       "||" another reader's, "word<TAB>chance..." (ink-reader.md's)
 #include "WordChooser.h"
 
 #include <stdio.h>
@@ -18,9 +19,19 @@ static int failures = 0;
 
 struct Guess { const char* fWord; unsigned short fScore; };
 
+struct Ours { const char* fWord; float fChance; };
+
 static std::string
-Choose(std::initializer_list<Guess> guesses)
+Choose(std::initializer_list<Guess> guesses, std::initializer_list<Ours> others = {})
 {
+	const char* ours[16];
+	float chances[16];
+	long m = 0;
+	for (const Ours& o : others)
+	{
+		ours[m] = o.fWord;
+		chances[m++] = o.fChance;
+	}
 	char* words[16];
 	unsigned short scores[16];
 	long n = 0;
@@ -30,7 +41,7 @@ Choose(std::initializer_list<Guess> guesses)
 		scores[n++] = g.fScore;
 	}
 	char out[72];
-	bool other = ChooseWord(words, scores, n, out, sizeof(out));
+	bool other = ChooseWord(words, scores, n, out, sizeof(out), m > 0 ? ours : nullptr, chances, m);
 	EXPECT(n == 0 || !HaveWordChooser() || other == (strcmp(out, words[0]) != 0));
 	return out;
 }
@@ -47,17 +58,31 @@ Lines(const char* path)
 		line[strcspn(line, "\n")] = 0;
 		char* words[16];
 		unsigned short scores[16];
-		long n = 0;
-		for (char* p = strtok(line, "\t"); p != nullptr && n < 16; p = strtok(nullptr, "\t"))
+		const char* ours[16];
+		float chances[16];
+		long n = 0, m = 0;
+		bool other = false;
+		for (char* p = strtok(line, "\t"); p != nullptr && n < 16 && m < 16; p = strtok(nullptr, "\t"))
 		{
+			if (strcmp(p, "||") == 0)
+			{
+				other = true;
+				continue;
+			}
 			char* s = strtok(nullptr, "\t");
 			if (s == nullptr)
 				break;
+			if (other)
+			{
+				ours[m] = p;
+				chances[m++] = (float) atof(s);
+				continue;
+			}
 			words[n] = p;
 			scores[n++] = (unsigned short) atoi(s);
 		}
 		char out[72];
-		ChooseWord(words, scores, n, out, sizeof(out));
+		ChooseWord(words, scores, n, out, sizeof(out), m > 0 ? ours : nullptr, chances, m);
 		puts(out);
 	}
 	fclose(f);
@@ -103,6 +128,18 @@ main(int argc, char** argv)
 	EXPECT(Choose({}) == "");
 	ForgetWordBefore();
 	EXPECT(strcmp(WordBefore(), "<s>") == 0);
+
+	// with another reader's readings: a word only it has, when it is sure and
+	// Rosetta is not; not when Rosetta is sure; a word both have over either's first
+	EXPECT(Choose({{"Me", 400}, {"Mc", 420}}, {{"the", 4.4f}, {"The", -4}}) == "the");
+	EXPECT(Choose({{"went", 0}, {"wenf", 200}}, {{"cogent", -6}, {"cant", -6.2f}}) == "went");
+	EXPECT(Choose({{"flushed", 91}, {"flashed", 120}}, {{"flashed", -0.2f}, {"flushed", -4}}) == "flashed");
+	// what it does not say in so many letters counts as said
+	EXPECT(Choose({{"Well.", 60}, {"Wall.", 60}}, {{"well", 1}}) == "Well.");
+	// a number or a mark stands, whatever it and the words around say
+	EXPECT(Choose({{"2,", 134}, {"I,", 300}}, {{"I,", 0.4f}, {"Q,", -1.3f}}) == "2,");
+	EXPECT(Choose({{"?", 0}}, {{"I", -0.7f}, {"?", -1}}) == "?");
+	EXPECT(Choose({{"????", 990}}, {{"the", 4}}) == "????");
 
 	printf("word chooser: %d failures\n", failures);
 	return failures != 0;

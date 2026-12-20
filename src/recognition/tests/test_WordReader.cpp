@@ -90,6 +90,15 @@ main()
 	EXPECT(UsingHostWordReader() && gUsed == 1);
 	UseHostWordReader(false);
 	EXPECT(!UsingHostWordReader() && gUsed == 0);
+	// used for both uses, it is turned on and off once
+	UseBothReaders(true);
+	EXPECT(gUsed == 1 && !UsingHostWordReader());
+	EXPECT(!UsingBothReaders());			// (its readings are put first: it is none that watches)
+	UseHostWordReader(true);
+	UseBothReaders(false);
+	EXPECT(gUsed == 1 && UsingHostWordReader());
+	UseHostWordReader(false);
+	EXPECT(gUsed == 0);
 
 	printf(failures == 0 ? "test_WordReader: all passed\n" : "test_WordReader: FAILED\n");
 	return failures != 0;

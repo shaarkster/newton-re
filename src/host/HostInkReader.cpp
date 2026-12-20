@@ -35,6 +35,7 @@ struct InkJob
 	long			fStrokes;
 	char			fRosetta[kWordReaderMaxLength];
 	double			fAsked;
+	unsigned long	fQuestion;		// newton waits for this one (InkAsk): its number; 0 one to be logged
 };
 
 const long		kMaxWaiting = 8;		// words behind: the oldest is dropped
@@ -45,6 +46,9 @@ static std::mutex&				gLock = *new std::mutex;
 static std::condition_variable&	gChanged = *new std::condition_variable;
 static InkJob					gJobs[kMaxWaiting];		// a ring, under gLock
 static long						gFirst = 0, gWaiting = 0;
+static unsigned long			gQuestion = 0;			// the last one asked; its answer, once gAnswered
+static bool						gAnswered = false;
+static WordReaderAnswer			gAnswer;
 static bool						gStarted = false;
 static bool						gOn = false;
 static InkReaderModel*			gModel = nullptr;
@@ -117,6 +121,23 @@ Reader(void)
 		long n = ReadInk(gModel, gWords, job.fPoints, job.fCounts, job.fStrokes, out, kWordReaderMaxWords);
 		free(job.fPoints);
 		free(job.fCounts);
+		if (job.fQuestion != 0)
+		{
+			std::lock_guard<std::mutex> hold(gLock);
+			if (job.fQuestion == gQuestion)			// (not one given up, or asked anew since)
+			{
+				gAnswer.fCount = 0;
+				for (long i = 0; i < n; i++)
+				{
+					if (strlen(out[i].fText) >= (size_t) kWordReaderMaxLength)
+						continue;
+					strcpy(gAnswer.fWords[gAnswer.fCount], out[i].fText);
+					gAnswer.fChances[gAnswer.fCount++] = (float) out[i].fScore;
+				}
+				gAnswered = true;
+			}
+			continue;
+		}
 		double end = RecogTraceMs();
 		char line[1024];
 		int at = snprintf(line, sizeof(line), "reader: %.0f ms: Ours read %lu strokes as", end,
@@ -154,7 +175,7 @@ InkUse(bool on)
 			gModel = nullptr;
 		}
 		else
-			fprintf(stderr, "[host] our handwriting reader: %s, logging beside Rosetta\n", gDir);
+			fprintf(stderr, "[host] our handwriting reader: %s, beside Rosetta\n", gDir);
 	}
 	if (gModel != nullptr && gWords != nullptr && !gStarted)
 	{
@@ -177,11 +198,21 @@ InkUse(bool on)
 
 
 static void
-InkLog(const WordReaderPoint* points, const long* counts, long strokes, const char* rosetta)
+DropOldest(void)				// (gLock held)
 {
-	std::lock_guard<std::mutex> hold(gLock);
+	free(gJobs[gFirst].fPoints);
+	free(gJobs[gFirst].fCounts);
+	gFirst = (gFirst + 1) % kMaxWaiting;
+	gWaiting--;
+}
+
+
+// The word handed to the thread (gLock held) ==> whether it was
+static bool
+Queue(const WordReaderPoint* points, const long* counts, long strokes, const char* rosetta, unsigned long question)
+{
 	if (!gOn || !gStarted)
-		return;
+		return false;
 	long total = 0;
 	for (long i = 0; i < strokes; i++)
 		total += counts[i];
@@ -192,7 +223,7 @@ InkLog(const WordReaderPoint* points, const long* counts, long strokes, const ch
 	{
 		free(job.fPoints);
 		free(job.fCounts);
-		return;
+		return false;
 	}
 	memcpy(job.fCounts, counts, strokes * sizeof(long));
 	for (long i = 0; i < total; i++)
@@ -200,22 +231,51 @@ InkLog(const WordReaderPoint* points, const long* counts, long strokes, const ch
 	job.fStrokes = strokes;
 	snprintf(job.fRosetta, sizeof(job.fRosetta), "%s", rosetta);
 	job.fAsked = RecogTraceMs();
+	job.fQuestion = question;
 	if (gWaiting == kMaxWaiting)
 	{
 		fprintf(stderr, "reader: %.0f ms: Ours dropped a word, %ld behind\n", job.fAsked, gWaiting);
-		free(gJobs[gFirst].fPoints);
-		free(gJobs[gFirst].fCounts);
-		gFirst = (gFirst + 1) % kMaxWaiting;
-		gWaiting--;
+		DropOldest();
 	}
 	gJobs[(gFirst + gWaiting) % kMaxWaiting] = job;
 	gWaiting++;
 	gChanged.notify_one();
+	return true;
 }
 
 
-static bool	InkAsk(const WordReaderPoint*, const long*, long)	{ return false; }
-static int	InkAnswer(WordReaderAnswer*)						{ return kWordReaderNothing; }
+static void
+InkLog(const WordReaderPoint* points, const long* counts, long strokes, const char* rosetta)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	Queue(points, counts, strokes, rosetta, 0);
+}
+
+
+// A word newton waits for: before any that are only to be logged, which go
+static bool
+InkAsk(const WordReaderPoint* points, const long* counts, long strokes)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	while (gWaiting > 0)
+		DropOldest();
+	if (++gQuestion == 0)
+		gQuestion = 1;
+	gAnswered = false;
+	return Queue(points, counts, strokes, "", gQuestion);
+}
+
+
+static int
+InkAnswer(WordReaderAnswer* answer)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	if (!gAnswered)
+		return kWordReaderWaiting;
+	*answer = gAnswer;
+	return answer->fCount > 0 ? kWordReaderAnswered : kWordReaderNothing;
+}
+
 
 static const SWordReader kInkReader = { "Ours", "Log our own reader's words", InkUse, InkAsk, InkAnswer, nullptr, InkLog };
 

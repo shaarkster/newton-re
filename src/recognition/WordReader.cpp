@@ -5,6 +5,7 @@
 */
 
 #include "WordReader.h"
+#include "WordChooser.h"
 #include "Newton.h"
 #include "Unicode.h"
 
@@ -12,7 +13,7 @@
 #include <stdlib.h>
 
 static const SWordReader*	gReader = nil;
-static bool					gUsing = false;
+static bool					gUsing = false, gBoth = false;
 
 
 void
@@ -29,14 +30,26 @@ HostWordReader(void)
 }
 
 
-void
-UseHostWordReader(bool on)
+// The reader is turned on while either use of it is
+static void
+Use(bool using_, bool both)
 {
-	if (gUsing == on)
-		return;
-	gUsing = on;
-	if (gReader != nil && gReader->fUse != nil)
-		gReader->fUse(on);
+	bool was = gUsing || gBoth;
+	gUsing = using_;
+	gBoth = both;
+	if ((using_ || both) != was && gReader != nil && gReader->fUse != nil)
+		gReader->fUse(!was);
+}
+
+
+void	UseHostWordReader(bool on)		{ Use(on, gBoth); }
+void	UseBothReaders(bool on)			{ Use(gUsing, on); }
+
+
+bool
+UsingBothReaders(void)
+{
+	return gBoth && gReader != nil && gReader->fLog != nil && HaveWordChooser();
 }
 
 

@@ -52,6 +52,7 @@ struct WordReaderAnswer
 {
 	long	fCount;												// the best reading first
 	char	fWords[kWordReaderMaxWords][kWordReaderMaxLength];	// Mac Roman
+	float	fChances[kWordReaderMaxWords];						// their natural logarithms; set by a reader that watches
 };
 
 enum
@@ -76,7 +77,9 @@ struct SWordReader
 	// A reader that only watches: given the word's strokes and Rosetta's
 	// reading, it reads them in its own time and logs both
 	// ("reader: ... ; Rosetta ...: logged"), and Rosetta's stands, the writer
-	// not kept waiting.  nil for one whose readings are used (fAsk).
+	// not kept waiting.  nil for one whose readings are used (fAsk).  With
+	// both readers in use (UseBothReaders) it is asked as the others are, and
+	// the word chooser chooses among its readings and Rosetta's.
 	void		(*fLog)(const WordReaderPoint* points, const long* counts, long strokes, const char* rosetta);
 };
 
@@ -84,6 +87,10 @@ void				SetHostWordReader(const SWordReader* reader);	// the one this host has; 
 const SWordReader*	HostWordReader(void);
 void				UseHostWordReader(bool on);
 bool				UsingHostWordReader(void);						// on, and there is one
+// The word chosen from Rosetta's readings and those of a reader that
+// otherwise watches (WordChooser.h): the `hostBothReaders` slot, off until set
+void				UseBothReaders(bool on);
+bool				UsingBothReaders(void);							// on, there is one, and the chooser has its counts
 
 // What Rosetta's `words` become: the reader's first, then those of
 // Rosetta's it has not said already.  `out` and `outScores` hold

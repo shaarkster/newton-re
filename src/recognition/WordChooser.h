@@ -25,6 +25,12 @@
 				Words of numbers, ink, and fields that take no words are left
 				as they are.
 
+				It can be given another reader's readings of the same strokes
+				too (the project's own, InkReader.h), each with the natural
+				logarithm of its chance.  Then a word both have gains by how
+				sure each is of it, and a word only one has loses; a first
+				guess without a letter in it - a number, a mark - stands.
+
 				The counts are in english-words.bin (src/recognition/data, made
 				by tools/recognition/wordcounts.py); without it there is no
 				chooser and no checkbox.  What it gains and how it was tuned:
@@ -49,7 +55,9 @@ bool		UsingWordChooser(void);					// on, and the counts are there
 // The best reading of Rosetta's `words` (Mac Roman; the lower the score the
 // better, the best first) ==> whether it is another than the first, `out`
 // then holding it.  It is remembered as the word before the next one.
-bool		ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room);
+// `ours`: another reader's readings with their chances, the best first; or none.
+bool		ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
+					   const char* const* ours = nullptr, const float* chances = nullptr, long ourCount = 0);
 void		ForgetWordBefore(void);					// the next word starts a sentence
 const char*	WordBefore(void);						// "<s>" at a sentence's start, "" for what is no word
 

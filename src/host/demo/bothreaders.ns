@@ -1,0 +1,141 @@
+// Our own handwriting reader used with Rosetta (host/HostInkReader.h,
+// recognition/WordChooser.h), switched on in the Handwriting Recognition
+// slip: ctest host.NewtonBothReaders.
+//
+//   NEWTON_INKREADER=<folder> NEWTON_TRACE_ROSETTA=1 build/host/host/newton \
+//       --display 320x480 --headless 200 --script src/host/demo/bothreaders.ns
+//
+// The slip's three checkboxes lie one under another, inside it, and clear of
+// each other; "Use Ink Reader with Rosetta" is not checked, is grey with
+// Cursive, and checked, has the next word chosen from both readers' readings
+// ("reader: ... Rosetta "to"/0: chosen among" on the standard error).  Then
+// "not" written in a password's line, which the reader may not be shown nor
+// the chooser change or remember, and "to" again.
+// Needs the reader's files: recognition.InkReader makes small ones.
+//
+// Prints "bothreaders: <step>: ok" or "FAILED", and "bothreaders: done, N failed".
+
+HostInclude("common.ns");			// tapAt, waitFor, walkSetup
+HostInclude("walkhelpers.ns");		// findView
+HostInclude("apphelpers.ns");		// tapCentre, tapPrefsItem
+HostInclude("penhelpers.ns");		// penWriteWord, penFindPara
+
+brFailures := 0;
+brSlip := nil;
+
+brCheck := func(what, ok)
+  begin
+    if not ok then brFailures := brFailures + 1;
+    Print("bothreaders: " & what & (if ok then ": ok" else ": FAILED"));
+  end;
+
+brPrefsIcon := func() if GetRoot().extrasDrawer.viewCObject then
+  call findView with (GetRoot().extrasDrawer, func(v) v.target and v.target.fentry
+    and v.target.fentry.app = 'preferenceRoll);
+
+brButton := func(value) begin
+  local cluster := call findView with (GetRoot(), func(v) v.preallocatedContext = 'LetterSetCluster and v.viewCObject);
+  if cluster then call findView with (cluster, func(v) v.buttonValue = value and v.viewCObject);
+end;
+
+brBox := func() call findView with (GetRoot(), func(v) v.bothReadersSwitch and v.viewCObject);
+
+// the checkboxes, and the guest's under them: each under the last, none outside the slip
+brLayout := func(box) begin
+  local form := box:Parent();
+  local edges := form:GlobalBox();
+  local last := nil;
+  local boxes := 0;
+  local ok := true;
+  foreach child in form:ChildViewFrames() do begin
+    local at := child:GlobalBox();
+    if child.choiceSlot then boxes := boxes + 1;
+    if child.choiceSlot or (last and boxes = 3) then begin
+      if last and at.top < last.bottom then ok := nil;
+      if at.bottom > edges.bottom or at.right > edges.right then ok := nil;
+      last := if child.choiceSlot then at else nil;		// (the buttons after that are in a row)
+    end;
+  end;
+  call brCheck with ("three checkboxes", boxes = 3);
+  call brCheck with ("one under another in the slip", ok);
+end;
+
+brSwitchOn := func(done) begin
+  call tapAt with (20, 460);				// Extras
+  call waitFor with ("bothreaders: the Prefs icon", func() call brPrefsIcon with (), func() begin
+    call tapCentre with (call brPrefsIcon with ());
+    call waitFor with ("bothreaders: Prefs", func() GetRoot().preferenceRoll.viewCObject, func() begin
+      call tapPrefsItem with ("Handwriting Recognition");
+      call waitFor with ("bothreaders: the checkbox", func() call brBox with (), func() begin
+        local box := call brBox with ();
+        call brCheck with ("its name", StrEqual(box.text, "Use Ink Reader with Rosetta"));
+        call brCheck with ("the checkbox is not checked", not box.viewValue);
+        call brLayout with (box);
+        ScreenSnapshot("build/bothreaders-slip.pgm");
+        call tapCentre with (call brButton with (0));
+        call waitFor with ("bothreaders: cursive", func() userConfiguration.letterSetSelection = 0, func() begin
+          call brCheck with ("grey with Cursive", box.readerGrey);
+          call tapCentre with (call brButton with (2));
+          call waitFor with ("bothreaders: printing", func() userConfiguration.letterSetSelection = 2, func() begin
+            call brCheck with ("not grey with Printing", not box.readerGrey);
+            call tapCentre with (box);
+            call waitFor with ("bothreaders: switched", func() userConfiguration.hostBothReaders, func() begin
+              call brCheck with ("the others are not checked", not userConfiguration.hostWordReader and not userConfiguration.hostWordChooser);
+              ScreenSnapshot("build/bothreaders-on.pgm");
+              GetRoot().preferenceRoll:Close();
+              call waitFor with ("bothreaders: Prefs closed", func() not GetRoot().preferenceRoll.viewCObject, done, 30);
+            end, 30);
+          end, 30);
+        end, 30);
+      end, 30);
+    end, 30);
+  end, 30);
+end;
+
+// the words "to" on the Notepad
+brCount := func(v) begin
+  local n := 0;
+  if BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text) then begin
+    local at := StrPos(v.text, "to", 0);
+    while at do begin
+      n := n + 1;
+      at := StrPos(v.text, "to", at + 2);
+    end;
+  end;
+  foreach child in v:ChildViewFrames() do n := n + call brCount with (child);
+  n;
+end;
+
+brPassword := func(done) begin
+  brSlip := BuildContext({_proto: @179, viewBounds: {left: 20, top: 250, right: 300, bottom: 400}, viewJustify: 0,	// protoFloatNGo
+    stepChildren: [{_proto: @189, label: "Password", viewBounds: {left: 8, top: 20, right: 270, bottom: 60},	// protoLabelInputLine
+      viewJustify: 0, passwordLine: true, role: 'brLine}]});
+  HostPasswordForm(true);
+  brSlip:Open();
+  local line;
+  foreach child in brSlip:ChildViewFrames() do if child.role = 'brLine then line := child.entryLine;
+  local box := line:GlobalBox();
+  call penWriteWord with ("not", box.left + 10, box.bottom - 6);
+  IdleStrokes();
+  call waitFor with ("bothreaders: the password read", func() StrFilled(line.text), done, 30);
+end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], func()		// "Daniel" in ADB key codes
+  call brSwitchOn with (func() begin
+    call penWriteWord with ("to", 60, 200);
+    IdleStrokes();
+    call waitFor with ("bothreaders: the word", func() call penFindPara with (GetRoot(), "to"), func() begin
+      call brCheck with ("the word is written", true);
+      call brPassword with (func() begin
+        // the next word's line may not say what the password was
+        brSlip:Close();
+        HostPasswordForm(nil);
+        call penWriteWord with ("to", 60, 300);
+        IdleStrokes();
+        call waitFor with ("bothreaders: a word after it", func() call brCount with (GetRoot()) >= 2, func() begin
+          Print("bothreaders: done, " & NumberStr(brFailures) & " failed");
+          HostQuit();
+        end, 30);
+      end);
+    end, 30);
+  end));

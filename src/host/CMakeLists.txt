@@ -1702,10 +1702,23 @@ function(newton_inkreader_test name files reading)
                          PASS_REGULAR_EXPRESSION "Ours read [0-9]+ strokes as \"${reading}\".*Rosetta \"to\": logged.*inkreader: done"
                          FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]|strokes as \"n|kinds: \"n")
 endfunction()
+# both readers used together ("Use Ink Reader with Rosetta" in the slip): the
+# word chosen among their readings, and a password's not shown to ours
+function(newton_bothreaders_test name files reading)
+    add_test(NAME ${name} COMMAND newton --display 320x480 --headless 200
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/bothreaders.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 300
+                         ENVIRONMENT "NEWTON_INKREADER=${files};NEWTON_TRACE_ROSETTA=1"
+                         PASS_REGULAR_EXPRESSION "Ours read [0-9]+ strokes as \"${reading}\".*Rosetta \"to\"/[0-9]+: chosen among.*chooser: [0-9]+ ms: \"to\" kept \"to\".*bothreaders: done, 0 failed"
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]|chooser: [0-9]+ ms: \"[^t]|after \"not")
+endfunction()
+newton_bothreaders_test(host.NewtonBothReaders ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "ooo")
+set_tests_properties(host.NewtonBothReaders PROPERTIES FIXTURES_REQUIRED inkreader_files)
 newton_inkreader_test(host.NewtonInkReader ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "ooo")
 set_tests_properties(host.NewtonInkReader PROPERTIES FIXTURES_REQUIRED inkreader_files)
 if(NEWTON_INKREADER_FILES AND EXISTS "${NEWTON_INKREADER_FILES}/model.bin" AND EXISTS "${NEWTON_INKREADER_FILES}/words.tsv")
     newton_inkreader_test(host.NewtonInkReader.real "${NEWTON_INKREADER_FILES}" "to")
+    newton_bothreaders_test(host.NewtonBothReaders.real "${NEWTON_INKREADER_FILES}" "to")
 endif()
 
 # "ton" and "to" written with the pen and read by Rosetta, the second at the first's caret (demo/write.ns)

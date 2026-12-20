@@ -65,7 +65,7 @@ FindWordReader(void)
 	else if (HostWordReader() == nil)
 		SetHostWordReader(HostBooxReader());
 #endif
-	// (our own, which only watches for now, where no other reader is)
+	// (our own, which only watches unless both are used, where no other reader is)
 	if (HostWordReader() == nil)
 		SetHostWordReader(HostInkReader());
 }
@@ -103,10 +103,32 @@ FHostUseWordChooser(RefArg /*rcvr*/, RefArg on)
 }
 
 
+// HostBothReadersTitle() ==> the text of the checkbox for choosing among
+// Rosetta's readings and our own reader's (UseBothReaders), nil without
+// that reader or the chooser's counts; HostUseBothReaders(on)
+static Ref
+FHostBothReadersTitle(RefArg /*rcvr*/)
+{
+	return HostWordReader() != nil && HostWordReader()->fLog != nil && HaveWordChooser()
+		? MakeString("Use Ink Reader with Rosetta") : NILREF;
+}
+
+static Ref
+FHostUseBothReaders(RefArg /*rcvr*/, RefArg on)
+{
+	UseBothReaders(NOTNIL(on));
+	return NILREF;
+}
+
+
 void
 HostInstallWordEngines(void)
 {
 	FindWordReader();
+	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostBothReadersTitle")),
+				 RefVar(MakeCFunction((void*) FHostBothReadersTitle, 0, nil)));
+	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostUseBothReaders")),
+				 RefVar(MakeCFunction((void*) FHostUseBothReaders, 1, nil)));
 	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostWordChooserTitle")),
 				 RefVar(MakeCFunction((void*) FHostWordChooserTitle, 0, nil)));
 	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostUseWordChooser")),

@@ -37,6 +37,8 @@
 // So has the choosing among that recogniser's own guesses by the words
 // around (recognition/WordChooser.h), on every host that has the counts of
 // English beside it: userConfiguration.hostWordChooser, off until it is set.
+// With the project's own reader there too (host/HostInkReader.h) a third has
+// the word chosen among its readings and Rosetta's: userConfiguration.hostBothReaders.
 
 {
 	// the checkbox (a row of kReaderRow pixels, between the letter set and
@@ -46,7 +48,7 @@
 	MakeReaderBox: func(title, slot, use, like)
 		{
 			_proto: @164,								// protoCheckbox
-			viewBounds: {left: like.viewBounds.left, top: 5, right: like.viewBounds.left + 200, bottom: 18},
+			viewBounds: {left: like.viewBounds.left, top: 5, right: like.viewBounds.left + 190, bottom: 18},
 			viewJustify: like.viewJustify,
 			text: title,
 			viewFont: {family: 'espy, size: 9, face: 1},	// bold, as the others
@@ -54,6 +56,7 @@
 			viewValue: nil,
 			wordReaderSwitch: slot = 'hostWordReader,
 			wordChooserSwitch: slot = 'hostWordChooser,
+			bothReadersSwitch: slot = 'hostBothReaders,
 			choiceSlot: slot,
 			useChoice: use,
 			readerGrey: nil,							// drawn grey, taps ignored
@@ -105,6 +108,8 @@
 		local chooser := HostWordChooserTitle();
 		if reader then HostUseWordReader(userConfiguration.hostWordReader);
 		if chooser then HostUseWordChooser(userConfiguration.hostWordChooser);
+		local both := HostBothReadersTitle();				// (only with the other two)
+		if both then HostUseBothReaders(userConfiguration.hostBothReaders);
 		if Length(engines) = 0 and not reader and not chooser then return nil;
 		local values := [];
 		foreach e in engines do AddArraySlot(values, e.value);
@@ -115,7 +120,7 @@
 		local below := cluster.viewChildren[1];			// "Cursive", the button under another
 		local row := below.viewBounds.bottom - below.viewBounds.top;
 		local extra := row * Length(engines);
-		local more := (if reader then kReaderRow else 0) + (if chooser then kReaderRow else 0);		// (the form's alone: the box does not hold it)
+		local more := (if reader then kReaderRow else 0) + (if chooser then kReaderRow else 0) + (if both then kReaderRow else 0);		// (the form's alone: the box does not hold it)
 		local grown := func(r) {left: r.left, top: r.top, right: r.right, bottom: r.bottom + extra};
 		local swapped := func(a, old, new) begin
 			local b := Clone(a);
@@ -127,6 +132,7 @@
 		foreach i, child in form.stepChildren do begin
 			if i = 1 and reader then AddArraySlot(steps, :MakeReaderBox(reader, 'hostWordReader, func(on) HostUseWordReader(on), child));
 			if i = 1 and chooser then AddArraySlot(steps, :MakeReaderBox(chooser, 'hostWordChooser, func(on) HostUseWordChooser(on), child));
+			if i = 1 and both then AddArraySlot(steps, :MakeReaderBox(both, 'hostBothReaders, func(on) HostUseBothReaders(on), child));
 			AddArraySlot(steps, child);
 		end;
 		local formBounds := call grown with (form.viewBounds);

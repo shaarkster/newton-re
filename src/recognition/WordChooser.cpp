@@ -28,6 +28,10 @@ const double	kShortWordCount		= 20000;	// what a repair of a short word must be 
 const long		kMaxWord			= 72;
 const long		kMaxGuesses			= 16;
 const long		kRepairedGuesses	= 5;
+// ... and with another reader's readings (docs/recognition/ink-reader.md)
+const double	kOursWeight			= 0.2;		// a natural logarithm under its best reading
+const double	kNotOurs			= 8;		// how far under it a word it does not have is, and the most any is
+const double	kNotRosettas		= 150;		// over Rosetta's best, what a word only the other has scores
 
 enum { kNone = -1, kMixed = -2 };	// in place of a word's number: no word; letters and digits
 
@@ -334,29 +338,79 @@ Letters(const char* guess, char* out)
 }
 
 
+static bool
+IsWordChar(char c)
+{
+	return IsLetter(Lower(c)) || IsDigit(c) || c == '_' || (unsigned char) c >= 128;
+}
+
+
+// Whether two readings are the same but for capitals and the marks in and around them
+static bool
+SameWord(const char* a, const char* b)
+{
+	const char* wholeA = a;
+	const char* wholeB = b;
+	bool some = false;
+	for (;; a++, b++)
+	{
+		while (*a != 0 && !IsWordChar(*a))
+			a++;
+		while (*b != 0 && !IsWordChar(*b))
+			b++;
+		if (Lower(*a) != Lower(*b))
+			return false;
+		if (*a == 0)
+			return some || strcmp(wholeA, wholeB) == 0;		// (marks alone: the same marks)
+		some = true;
+	}
+}
+
+
+// How far under the other reader's best reading the word is
+static double
+FarFromOurs(const char* word, const char* const* ours, const float* chances, long ourCount)
+{
+	double far = kNotOurs;
+	for (long i = 0; i < ourCount; i++)
+		if (chances[0] - chances[i] < far && SameWord(word, ours[i]))
+			far = chances[0] - chances[i];
+	return ourCount > 0 ? far : 0;
+}
+
+
 bool
-ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room)
+ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
+		   const char* const* ours, const float* chances, long ourCount)
 {
 	out[0] = 0;
 	if (!HaveWordChooser() || count < 1)
 		return false;
 	if (count > kMaxGuesses)
 		count = kMaxGuesses;
+	if (ourCount > kMaxGuesses)
+		ourCount = kMaxGuesses;
+	bool letters = false;
+	for (const char* p = words[0]; *p != 0; p++)
+		letters = letters || (IsWordChar(*p) && !IsDigit(*p) && *p != '_');
+	if (!letters)
+		ourCount = 0;
 	char first[kMaxWord];
 	long firstKey = KeyOf(words[0], first);
-	long chosen = 0, repaired = kNone;
+	long chosen = 0, repaired = kNone, chosenOurs = kNone;
 	long key = firstKey;
 
-	if (scores[0] < kInkScore)
+	if (scores[0] < kInkScore && (letters || ours == nullptr))
 	{
-		long keys[kMaxGuesses];
+		long keys[2 * kMaxGuesses];
 		double best = 0;
 		bool known = firstKey == gNumber;
 		for (long i = 0; i < count; i++)
 		{
 			char word[kMaxWord];
 			keys[i] = KeyOf(words[i], word);
-			double value = scores[i] / 100.0 - kLanguageWeight * Chance(keys[i], word);
+			double value = scores[i] / 100.0 - kLanguageWeight * Chance(keys[i], word)
+						 + kOursWeight * FarFromOurs(words[i], ours, chances, ourCount);
 			if (i == 0 || value < best)
 			{
 				best = value;
@@ -365,10 +419,30 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 			known = known || (scores[i] <= scores[0] + kKnownWithin && Known(keys[i]));
 		}
 		key = keys[chosen];
+		long allKeys = count;
+		for (long i = 0; i < ourCount; i++)
+		{
+			bool said = false;
+			for (long j = 0; j < count; j++)
+				said = said || SameWord(words[j], ours[i]);
+			if (said)
+				continue;
+			char word[kMaxWord];
+			long ourKey = KeyOf(ours[i], word);
+			keys[allKeys++] = ourKey;
+			double value = (scores[0] + kNotRosettas) / 100 - kLanguageWeight * Chance(ourKey, word)
+						 + kOursWeight * FarFromOurs(ours[i], ours, chances, ourCount);
+			if (value < best)
+			{
+				best = value;
+				chosenOurs = i;
+				key = ourKey;
+			}
+		}
 		for (long i = 0; !known && i < count && i < kRepairedGuesses; i++)
 		{
-			char letters[kMaxWord];
-			long n = Letters(words[i], letters);
+			char spelt[kMaxWord];
+			long n = Letters(words[i], spelt);
 			if (n < 2)
 				continue;
 			bool small = n < 4;
@@ -382,19 +456,22 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 					// a short word: only a very common one, shape for shape
 					bool alike = Count(gCounts[candidate]) >= kShortWordCount;
 					for (long j = 0; alike && j < n; j++)
-						alike = letters[j] == word[j] || Alike(letters[j], word[j]);
+						alike = spelt[j] == word[j] || Alike(spelt[j], word[j]);
 					if (!alike)
 						continue;
 				}
-				double slips = Slips(letters, n, word, (long) strlen(word), small ? 1 : kMostSlips);
+				double slips = Slips(spelt, n, word, (long) strlen(word), small ? 1 : kMostSlips);
 				if (slips > kMostSlips)
 					continue;
 				bool said = false;
-				for (long j = 0; j < count; j++)
+				for (long j = 0; j < allKeys; j++)
 					said = said || keys[j] == candidate;
 				if (said)
 					continue;
 				double value = (scores[i] + kRepairCost * slips) / 100 - kLanguageWeight * Chance(candidate, word);
+				if (value >= best)
+					continue;
+				value += kOursWeight * FarFromOurs(word, ours, chances, ourCount);
 				if (value < best)
 				{
 					best = value;
@@ -420,9 +497,9 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		}
 	}
 	else
-		snprintf(out, room, "%s", words[chosen]);
+		snprintf(out, room, "%s", chosenOurs != kNone ? ours[chosenOurs] : words[chosen]);
 
 	length = strlen(out);
 	gBefore = key < 0 ? kNone : length > 0 && strchr(".?!", out[length - 1]) != nullptr ? gStart : key;
-	return repaired != kNone || chosen != 0;
+	return repaired != kNone || chosenOurs != kNone || chosen != 0;
 }
