@@ -145,7 +145,7 @@ target_link_libraries(test_WordReader PRIVATE recognition)
 add_test(NAME recognition.WordReader COMMAND test_WordReader)
 
 # our own handwriting reader (InkReader.h) with a network made for the test,
-# which it leaves with a word list for host.NewtonInkReader.  (InkReader.cpp
+# which it leaves with a word list for host.NewtonWordsBy.  (InkReader.cpp
 # alone, without the Newton include paths, as recognition/tools' readink)
 add_executable(test_InkReader test_InkReader.cpp ../InkReader.cpp)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/inkreader)

@@ -12,51 +12,84 @@
 #include <string.h>
 #include <stdlib.h>
 
-static const SWordReader*	gReader = nil;
-static bool					gUsing = false, gBoth = false;
+static const SWordReader*	gHost = nil;
+static const SWordReader*	gInk = nil;
+static long					gBy = kWordsByRosetta;
+static bool					gComparing = false;
+static bool					gHostOn = false, gInkOn = false;
+
+
+const SWordReader*	HostWordReader(void)			{ return gHost; }
+const SWordReader*	InkWordReader(void)				{ return gInk; }
+long				WordsBy(void)					{ return gBy; }
+bool				ComparingWordReaders(void)		{ return gComparing; }
+
+
+static void
+Turn(const SWordReader* reader, bool* is, bool on)
+{
+	if (reader == nil || *is == on)
+		return;
+	*is = on;
+	if (reader->fUse != nil)
+		reader->fUse(on);
+}
+
+
+// Each reader is turned on while it is used or compared
+static void
+TurnReaders(void)
+{
+	Turn(gHost, &gHostOn, gComparing || gBy == kWordsByHost);
+	Turn(gInk, &gInkOn, gComparing || gBy == kWordsByBoth || gBy == kWordsByInkReader);
+}
 
 
 void
 SetHostWordReader(const SWordReader* reader)
 {
-	gReader = reader;
+	Turn(gHost, &gHostOn, false);
+	gHost = reader;
+	UseWordsBy(gBy);
 }
 
 
-const SWordReader*
-HostWordReader(void)
+void
+SetInkWordReader(const SWordReader* reader)
 {
-	return gReader;
-}
-
-
-// The reader is turned on while either use of it is
-static void
-Use(bool using_, bool both)
-{
-	bool was = gUsing || gBoth;
-	gUsing = using_;
-	gBoth = both;
-	if ((using_ || both) != was && gReader != nil && gReader->fUse != nil)
-		gReader->fUse(!was);
-}
-
-
-void	UseHostWordReader(bool on)		{ Use(on, gBoth); }
-void	UseBothReaders(bool on)			{ Use(gUsing, on); }
-
-
-bool
-UsingBothReaders(void)
-{
-	return gBoth && gReader != nil && gReader->fLog != nil && HaveWordChooser();
+	Turn(gInk, &gInkOn, false);
+	gInk = reader;
+	UseWordsBy(gBy);
 }
 
 
 bool
-UsingHostWordReader(void)
+CanReadWordsBy(long by)
 {
-	return gUsing && gReader != nil;
+	switch (by)
+	{
+	case kWordsByRosetta:	return true;
+	case kWordsByBoth:		return gInk != nil && gInk->fChances && HaveWordChooser();
+	case kWordsByInkReader:	return gInk != nil;
+	case kWordsByHost:		return gHost != nil;
+	default:				return false;
+	}
+}
+
+
+void
+UseWordsBy(long by)
+{
+	gBy = CanReadWordsBy(by) ? by : (long) kWordsByRosetta;
+	TurnReaders();
+}
+
+
+void
+CompareWordReaders(bool on)
+{
+	gComparing = on;
+	TurnReaders();
 }
 
 

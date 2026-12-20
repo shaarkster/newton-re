@@ -55,6 +55,17 @@ against the pretend module only, not yet on a telephone.
 - ctest `recognition.InkReader`, a tiny network made in the test;
   `host.NewtonInkReader` uses it, so it runs without the real one's files.
 
+## 2026-12-20: The word readers chosen and compared, for experiments
+
+- "Words read by" in the Developer panel: Rosetta, Rosetta + Ink, Ink Reader,
+  MyScript on a Boox.  "Compare the readers" has every one read each word and logs
+  them.  In place of the slip's two ink reader checkboxes of earlier the same day.
+- The ink reader and the machine's own can both be there; both are asked at once
+  (`AskWordReaders`).  The ink reader no longer keeps a queue of words to log.
+- MyScript is no longer shown passwords.
+- `build_apk.py --inkreader`.  ctest `host.NewtonWordsBy` (was `NewtonInkReader`
+  and `NewtonBothReaders`).
+
 ## 2026-12-20: Our own reader used with Rosetta
 
 - "Use Ink Reader with Rosetta" in the Handwriting Recognition slip, off until

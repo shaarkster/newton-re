@@ -37,8 +37,13 @@
 // So has the choosing among that recogniser's own guesses by the words
 // around (recognition/WordChooser.h), on every host that has the counts of
 // English beside it: userConfiguration.hostWordChooser, off until it is set.
-// With the project's own reader there too (host/HostInkReader.h) a third has
-// the word chosen among its readings and Rosetta's: userConfiguration.hostBothReaders.
+//
+// For experiments, on a host with more than one way to read words, the
+// Developer panel (host/HostDeveloper.ns) has "Words read by": Rosetta, the
+// project's own ink reader (host/HostInkReader.h), the two together, the
+// machine's.  The machine's is the checkbox above; the ink reader's two are
+// userConfiguration.hostWordsBy.  "Compare the readers" shows each word to all
+// of them and logs what they read, until newton ends.
 
 {
 	// the checkbox (a row of kReaderRow pixels, between the letter set and
@@ -56,7 +61,6 @@
 			viewValue: nil,
 			wordReaderSwitch: slot = 'hostWordReader,
 			wordChooserSwitch: slot = 'hostWordChooser,
-			bothReadersSwitch: slot = 'hostBothReaders,
 			choiceSlot: slot,
 			useChoice: use,
 			readerGrey: nil,							// drawn grey, taps ignored
@@ -101,15 +105,64 @@
 			end,
 		},
 
+	// who reads the words, as the configuration has it (kWordsBy..., recognition/WordReader.h)
+	WordsByNow: func()
+		if IsInteger(userConfiguration.hostWordsBy) then userConfiguration.hostWordsBy
+		else if userConfiguration.hostWordReader then 3 else 0,
+
+	// the experiments' two lines in the Developer panel, under its own
+	AddToDeveloper: func()
+	begin
+		local choices := HostWordsByChoices();
+		local developer := GetGlobalVar('|HostDeveloper:host|);
+		if Length(choices) < 2 or not developer then return nil;
+		local panel := developer.panel;
+		local top := panel.height - 20;
+		local steps := Clone(panel.stepChildren);
+		AddArraySlot(steps,
+			{_proto: @190,												// protoLabelPicker
+			 viewBounds: {left: 10, top: top, right: -10, bottom: top + 16},
+			 viewJustify: 48,
+			 text: "Words read by",
+			 labelCommands: choices,
+			 wordsByPicker: true,
+			 TextSetup: func() begin
+				local shown := labelCommands[0].item;
+				foreach c in labelCommands do if c.value = HostWordsBy() then shown := c.item;
+				shown;
+			 end,
+			 LabelActionScript: func(index) begin
+				local reader := labelCommands[index].value;
+				SetUserConfig('hostWordReader, if reader = 3 then true else nil);
+				if reader = 1 or reader = 2 then SetUserConfig('hostWordsBy, reader) else RemoveSlot(userConfiguration, 'hostWordsBy);
+				HostUseWordsBy(reader);
+			 end});
+		AddArraySlot(steps,
+			{_proto: @164,												// protoCheckbox
+			 viewBounds: {left: 10, top: top + 22, right: -10, bottom: top + 40},
+			 viewJustify: 48,
+			 text: "Compare the readers",
+			 buttonValue: true,
+			 viewValue: nil,
+			 compareSwitch: true,
+			 viewSetupFormScript: func() begin
+				viewValue := HostComparingReaders();
+				inherited:?viewSetupFormScript();
+			 end,
+			 valueChanged: func() HostCompareReaders(viewValue)});
+		panel.stepChildren := steps;
+		panel.height := panel.height + 46;
+		panel.viewBounds := {left: 0, top: 0, right: 0, bottom: panel.height};
+	end,
+
 	Start: func()
 	begin
 		local engines := HostWordEngines();
 		local reader := HostWordReaderTitle();
 		local chooser := HostWordChooserTitle();
-		if reader then HostUseWordReader(userConfiguration.hostWordReader);
+		HostUseWordsBy(:WordsByNow());
+		:AddToDeveloper();
 		if chooser then HostUseWordChooser(userConfiguration.hostWordChooser);
-		local both := HostBothReadersTitle();				// (only with the other two)
-		if both then HostUseBothReaders(userConfiguration.hostBothReaders);
 		if Length(engines) = 0 and not reader and not chooser then return nil;
 		local values := [];
 		foreach e in engines do AddArraySlot(values, e.value);
@@ -120,7 +173,7 @@
 		local below := cluster.viewChildren[1];			// "Cursive", the button under another
 		local row := below.viewBounds.bottom - below.viewBounds.top;
 		local extra := row * Length(engines);
-		local more := (if reader then kReaderRow else 0) + (if chooser then kReaderRow else 0) + (if both then kReaderRow else 0);		// (the form's alone: the box does not hold it)
+		local more := (if reader then kReaderRow else 0) + (if chooser then kReaderRow else 0);		// (the form's alone: the box does not hold it)
 		local grown := func(r) {left: r.left, top: r.top, right: r.right, bottom: r.bottom + extra};
 		local swapped := func(a, old, new) begin
 			local b := Clone(a);
@@ -130,9 +183,11 @@
 
 		local steps := [];
 		foreach i, child in form.stepChildren do begin
-			if i = 1 and reader then AddArraySlot(steps, :MakeReaderBox(reader, 'hostWordReader, func(on) HostUseWordReader(on), child));
+			if i = 1 and reader then AddArraySlot(steps, :MakeReaderBox(reader, 'hostWordReader, func(on) begin
+				RemoveSlot(userConfiguration, 'hostWordsBy);
+				HostUseWordsBy(if on then 3 else 0);
+			end, child));
 			if i = 1 and chooser then AddArraySlot(steps, :MakeReaderBox(chooser, 'hostWordChooser, func(on) HostUseWordChooser(on), child));
-			if i = 1 and both then AddArraySlot(steps, :MakeReaderBox(both, 'hostBothReaders, func(on) HostUseBothReaders(on), child));
 			AddArraySlot(steps, child);
 		end;
 		local formBounds := call grown with (form.viewBounds);
@@ -156,6 +211,8 @@
 			UseDefault: func()
 			begin
 				RemoveSlot(userConfiguration, 'hostWordEngine);
+				RemoveSlot(userConfiguration, 'hostWordsBy);
+				HostUseWordsBy(if userConfiguration.hostWordReader then 3 else 0);
 				if readerBoxes then foreach box in readerBoxes do
 					if box.viewCObject and userConfiguration.(box.choiceSlot) then begin
 						SetUserConfig(box.choiceSlot, nil);

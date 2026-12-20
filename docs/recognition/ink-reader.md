@@ -2,13 +2,21 @@
 
 The project's own reader of handwritten words (`recognition/InkReader.h`),
 meant in time to read the Newton's writing as well as Rosetta does or better.
-It can be used in two ways, each with a checkbox, both off until ticked:
+It is for experiments still, and off until chosen.  On a host that has its
+files, the Developer panel in Prefs has two more lines:
 
-- "Log our own reader's words": it only **watches**.  Each word Rosetta reads
-  is read again by ours, and both readings are logged, so the two can be
-  compared over real writing.  What appears on the screen is Rosetta's.
-- "Use Ink Reader with Rosetta": the word is **chosen from both readers'
-  readings** ("Both readers together", below).
+- "Words read by": **Rosetta**; **Rosetta + Ink**, the word chosen from both
+  readers' readings ("Both readers together", below); **Ink Reader**, its word
+  first and Rosetta's as alternatives; and on a Boox **MyScript**
+  (`boox-reader.md`).  Kept in the user configuration (`hostWordsBy` 1 or 2,
+  `hostWordReader` for MyScript).
+- "Compare the readers": whichever is used, every reader there is reads each
+  word, and all their readings and times are logged.  One piece of writing then
+  compares them all.  The writer waits for the slowest.  Off again when newton
+  is started anew.
+
+Rosetta still says which strokes are a word and what is a drawing, so no
+choice is without it.
 
 ## How it reads
 
@@ -52,21 +60,20 @@ newton looks for them in the folder `NEWTON_INKREADER` names, else in
 
 ## In newton (`host/HostInkReader.cpp`)
 
-It is the host's word reader (`recognition/WordReader.h`) where the host has
-no other (the Boox has its own, which goes first), so its checkboxes are
-under the letter set in the Handwriting Recognition slip, and like the Boox's
-they work with "Printing".
+It is a word reader (`recognition/WordReader.h`) beside the machine's own, if
+it has one, and works with "Printing".  It reads on a thread of its own at a lower
+priority (on Linux) - on the reMarkable Move about 66 ms a word, on the second
+core - while the reading task sleeps, so the ink is still drawn.  After
+`kWordReaderTimeout` (0.7 s) Rosetta's reading stands.  While the readers are
+compared, or with "Log handwriting" on, each reader gives a line on the standard error
+(newton.log on the reMarkable):
 
-With "Log our own reader's words" it only watches (`SWordReader::fLog`):
-Rosetta's reading is handed on as it is, the writer is never kept waiting,
-and ours reads on a thread of its own at a lower priority (on Linux) - on
-the reMarkable Move about 66 ms a word, on the second core.  If it falls 8
-words behind it drops the oldest.  Each word gives a line on the standard
-error (newton.log on the reMarkable), whatever "Log handwriting" says:
+    reader: 5926371 ms: Ours read 3 strokes as "to"/4.45 "To"/-1.10; Rosetta "to": chosen among, 12 ms
 
-    reader: 4617514 ms: Ours read 3 strokes as "to" "To" "Ho" "ta" "lo"; Rosetta "to": logged, 11 ms (asked 11 ms before)
+the numbers the natural logarithms of their chances, the end what became of it
+("compared", "chosen among", "Ours's taken", "Rosetta's taken") and how long it took.
 
-A password is neither logged nor shown to it, whichever box is ticked: nothing written in a view with a `passwordLine`
+A password is shown to no reader, MyScript included, and not logged: nothing written in a view with a `passwordLine`
 slot, its own or that of a view it is in (as the mail account's lines have),
 nor anything while the caret is in one (`IsPasswordView`,
 `recognition/Areas.cpp`), nor anything at all while a form with a password is
@@ -81,8 +88,7 @@ waits for its waiters, so a static one hung newton at exit.
 
 ## Both readers together
 
-With "Use Ink Reader with Rosetta" (`userConfiguration.hostBothReaders`; there
-when the word chooser's counts are too) the word chooser
+With "Rosetta + Ink" (there when the word chooser's counts are too) the word chooser
 (`word-chooser.md`) chooses among Rosetta's readings, ours and its own
 repairs, "Choose words that fit" ticked or not.  To its sum for a
 word it adds 0.2 times how far the word is under our best reading (natural
@@ -93,14 +99,6 @@ and figures are, capitals and marks aside.
 Left to Rosetta alone: a first guess without a letter in it (a number, a
 mark), what it leaves as ink, and passwords.  Our best reading, when another
 was chosen, is the corrector's second, before the rest of Rosetta's.
-
-newton waits for our reading here, the other tasks running meanwhile, so the
-ink is still drawn: 4 to 13 ms on a desktop, about 66 ms expected on the Move
-(NOT YET tried there).  After `kWordReaderTimeout` the word is chosen from
-Rosetta's alone.  Words waiting only to be logged are dropped for it.  With "Log
-handwriting" or the first checkbox on, each word prints
-
-    reader: 592914 ms: Ours read 3 strokes as "to"/4.45 "To"/-1.10; Rosetta "to"/0: chosen among, 13 ms
 
 What it gains, one writer's words, right when the letters are; our network
 `tuned1`, which was tuned on another session of the same writer's:
@@ -128,14 +126,14 @@ from its counts being rounded, one from a misspelling its counts leave out.
 - ctest `recognition.InkReader`: a tiny network made in the test, which reads
   an "o" for each stroke: what it reads and scores, odd ink (none, a point
   that is no number, too much) and damaged files of both kinds.
-- ctest `host.NewtonInkReader` (`src/host/demo/inkreader.ns`), with that tiny
-  network: "to" written with the reader on, both readings logged; "not"
-  written in a password line, not logged.  `host.NewtonInkReader.real` is the
+- ctest `host.NewtonWordsBy` (`src/host/demo/wordsby.ns`), with that tiny
+  network: the Developer panel's choices, "to" read by each of them with the readers
+  compared, a password's "not" shown to none.  `host.NewtonWordsBy.real` is the
   same with the real one, registered only when the CMake cache's
   `NEWTON_INKREADER_FILES` names a folder with the two files.
-- ctest `host.NewtonBothReaders` (`src/host/demo/bothreaders.ns`; `.real` as
-  above): the slip's three checkboxes, the third ticked, "to" chosen from both
-  readers' readings, a password's "not" not shown to ours.
+- `tools/android/build_apk.py --inkreader <folder>` and
+  `tools/remarkable/package.py --inkreader <folder>` put the files in a package.
+  Not in one that is given away: see "Its files".
 - `test_WordChooser english-words.bin guesses.txt` takes our readings too,
   after a `||`.
 

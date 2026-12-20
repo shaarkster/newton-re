@@ -52,7 +52,7 @@ TestAnswer(WordReaderAnswer* answer)
 	return kWordReaderAnswered;
 }
 
-static const SWordReader kTestReader = { "Test", "Use the test reader", nil, TestAsk, TestAnswer, nil, nil };
+static const SWordReader kTestReader = { "Test", "Use the test reader", nil, TestAsk, TestAnswer, nil, false };
 
 
 static void
@@ -65,25 +65,65 @@ FindWordReader(void)
 	else if (HostWordReader() == nil)
 		SetHostWordReader(HostBooxReader());
 #endif
-	// (our own, which only watches unless both are used, where no other reader is)
-	if (HostWordReader() == nil)
-		SetHostWordReader(HostInkReader());
+	if (InkWordReader() == nil)
+		SetInkWordReader(HostInkReader());		// (our own, where its files are)
 }
 
 
-// HostWordReaderTitle() ==> the checkbox's text, nil for no reader;
-// HostUseWordReader(on)
+// HostWordReaderTitle() ==> the text of the checkbox for the machine's own
+// reader, nil where there is none
 static Ref
 FHostWordReaderTitle(RefArg /*rcvr*/)
 {
 	return HostWordReader() != nil ? MakeString(HostWordReader()->fTitle) : NILREF;
 }
 
+
+// HostWordsByChoices() ==> who can read the words here (recognition/WordReader.h),
+// [{item: "Rosetta", value: 0}, ...]; HostUseWordsBy(value), nil as 0;
+// HostWordsBy() ==> the value in force; HostCompareReaders(on), every reader
+// shown each word and logged; HostComparingReaders()
 static Ref
-FHostUseWordReader(RefArg /*rcvr*/, RefArg on)
+FHostWordsByChoices(RefArg /*rcvr*/)
 {
-	UseHostWordReader(NOTNIL(on));
+	const char* names[] = { "Rosetta", "Rosetta + Ink", "Ink Reader", "MyScript" };
+	RefVar choices(MakeArray(0));
+	for (long by = kWordsByRosetta; by <= kWordsByHost; by++)
+	{
+		if (!CanReadWordsBy(by))
+			continue;
+		RefVar choice(AllocateFrame());
+		SetFrameSlot(choice, RefVar(Intern((char*) "item")), RefVar(MakeString(names[by])));
+		SetFrameSlot(choice, RefVar(Intern((char*) "value")), RefVar(MAKEINT(by)));
+		AddArraySlot(choices, choice);
+	}
+	return choices;
+}
+
+static Ref
+FHostUseWordsBy(RefArg /*rcvr*/, RefArg by)
+{
+	UseWordsBy(ISINT(by) ? (long) RINT(by) : (long) kWordsByRosetta);
 	return NILREF;
+}
+
+static Ref
+FHostWordsBy(RefArg /*rcvr*/)
+{
+	return MAKEINT(WordsBy());
+}
+
+static Ref
+FHostCompareReaders(RefArg /*rcvr*/, RefArg on)
+{
+	CompareWordReaders(NOTNIL(on));
+	return NILREF;
+}
+
+static Ref
+FHostComparingReaders(RefArg /*rcvr*/)
+{
+	return ComparingWordReaders() ? TRUEREF : NILREF;
 }
 
 
@@ -103,42 +143,24 @@ FHostUseWordChooser(RefArg /*rcvr*/, RefArg on)
 }
 
 
-// HostBothReadersTitle() ==> the text of the checkbox for choosing among
-// Rosetta's readings and our own reader's (UseBothReaders), nil without
-// that reader or the chooser's counts; HostUseBothReaders(on)
-static Ref
-FHostBothReadersTitle(RefArg /*rcvr*/)
-{
-	return HostWordReader() != nil && HostWordReader()->fLog != nil && HaveWordChooser()
-		? MakeString("Use Ink Reader with Rosetta") : NILREF;
-}
-
-static Ref
-FHostUseBothReaders(RefArg /*rcvr*/, RefArg on)
-{
-	UseBothReaders(NOTNIL(on));
-	return NILREF;
-}
-
-
 void
 HostInstallWordEngines(void)
 {
 	FindWordReader();
-	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostBothReadersTitle")),
-				 RefVar(MakeCFunction((void*) FHostBothReadersTitle, 0, nil)));
-	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostUseBothReaders")),
-				 RefVar(MakeCFunction((void*) FHostUseBothReaders, 1, nil)));
-	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostWordChooserTitle")),
-				 RefVar(MakeCFunction((void*) FHostWordChooserTitle, 0, nil)));
-	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostUseWordChooser")),
-				 RefVar(MakeCFunction((void*) FHostUseWordChooser, 1, nil)));
-	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostWordReaderTitle")),
-				 RefVar(MakeCFunction((void*) FHostWordReaderTitle, 0, nil)));
-	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostUseWordReader")),
-				 RefVar(MakeCFunction((void*) FHostUseWordReader, 1, nil)));
-	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostWordEngines")),
-				 RefVar(MakeCFunction((void*) FHostWordEngines, 0, nil)));
+	static const struct { const char* fName; void* fCode; long fArgs; } kNatives[] = {
+		{ "HostWordReaderTitle", (void*) FHostWordReaderTitle, 0 },
+		{ "HostWordsByChoices", (void*) FHostWordsByChoices, 0 },
+		{ "HostUseWordsBy", (void*) FHostUseWordsBy, 1 },
+		{ "HostWordsBy", (void*) FHostWordsBy, 0 },
+		{ "HostCompareReaders", (void*) FHostCompareReaders, 1 },
+		{ "HostComparingReaders", (void*) FHostComparingReaders, 0 },
+		{ "HostWordChooserTitle", (void*) FHostWordChooserTitle, 0 },
+		{ "HostUseWordChooser", (void*) FHostUseWordChooser, 1 },
+		{ "HostWordEngines", (void*) FHostWordEngines, 0 },
+	};
+	for (const auto& native : kNatives)
+		SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) native.fName)),
+					 RefVar(MakeCFunction(native.fCode, native.fArgs, nil)));
 	newton_try
 	{
 		RefVar fn(ParseString(RefVar(MakeString(gHostWordEnginesSource))));

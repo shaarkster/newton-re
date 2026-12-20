@@ -5,7 +5,7 @@
 //   test_InkReader <folder>
 //
 // leaves the network and a word list in the folder, as model.bin and
-// words.tsv, for host.NewtonInkReader; the damaged ones are made there too.
+// words.tsv, for host.NewtonWordsBy; the damaged ones are made there too.
 #include "../InkReader.h"
 
 #include <math.h>

@@ -38,7 +38,7 @@ Left as they are: numbers, what Rosetta leaves as ink (900 or worse), fields tha
 take no words, and passwords, which are not remembered as the word before either.  The word before is the chooser's own last choice, so a correction
 or a move to another place in the text is not seen (NOT YET).
 
-With "Use Ink Reader with Rosetta" the readings of the project's own reader compete
+With "Words read by: Rosetta + Ink" in the Developer panel the readings of the project's own reader compete
 too (`ink-reader.md`, "Both readers together").
 
 ## The counts

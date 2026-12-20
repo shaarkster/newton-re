@@ -1687,38 +1687,26 @@ set_tests_properties(host.NewtonWordChooser PROPERTIES TIMEOUT 300
                      PASS_REGULAR_EXPRESSION "chooser: [0-9]+ ms: \"to\" kept \"to\" after \"<s>\".*wordchooser: done, 0 failed"
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
 
-# our own handwriting reader watching beside Rosetta (host/HostInkReader.h,
-# docs/recognition/ink-reader.md): "to" written, both readings logged, and
-# "not" written where a password is, which is not.  The reader's network is
-# not in the repository: recognition.InkReader leaves a tiny one that reads
-# every stroke as an "o".  With NEWTON_INKREADER_FILES naming a folder with
-# the real one's model.bin and words.tsv, it is tried as well.
-set(NEWTON_INKREADER_FILES "" CACHE PATH "a folder with our handwriting reader's model.bin and words.tsv (host.NewtonInkReader.real)")
-function(newton_inkreader_test name files reading)
+# "Words read by" and "Compare the readers" in the Developer panel, for
+# experiments (recognition/WordReader.h, docs/recognition/ink-reader.md): the
+# word chosen among both readers' readings, all of them logged, and a
+# password's "not" shown to none.  The ink reader's network is not in the
+# repository: recognition.InkReader leaves a tiny one that reads every stroke
+# as an "o".  With NEWTON_INKREADER_FILES naming a folder with the real one's
+# model.bin and words.tsv, it is tried as well.
+set(NEWTON_INKREADER_FILES "" CACHE PATH "a folder with our handwriting reader's model.bin and words.tsv (host.NewtonWordsBy.real)")
+function(newton_wordsby_test name files reading)
     add_test(NAME ${name} COMMAND newton --display 320x480 --headless 200
-             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/inkreader.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/wordsby.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(${name} PROPERTIES TIMEOUT 300
-                         ENVIRONMENT "NEWTON_INKREADER=${files};NEWTON_TRACE_ROSETTA=1;NEWTON_TRACE_ARBITER=1"
-                         PASS_REGULAR_EXPRESSION "Ours read [0-9]+ strokes as \"${reading}\".*Rosetta \"to\": logged.*inkreader: done"
-                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]|strokes as \"n|kinds: \"n")
+                         ENVIRONMENT "NEWTON_INKREADER=${files};NEWTON_TEST_WORDREADER=boox;NEWTON_TRACE_ROSETTA=1;NEWTON_TRACE_ARBITER=1"
+                         PASS_REGULAR_EXPRESSION "Test read [0-9]+ strokes as \"boox\". Rosetta \"to\": compared.*Ours read [0-9]+ strokes as \"${reading}\".*Rosetta \"to\": chosen among.*chooser: [0-9]+ ms: \"to\" kept \"to\".*Rosetta \"to\": Test's taken.*Rosetta \"to\": Ours's taken.*wordsby: done, 0 failed"
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]|chooser: [0-9]+ ms: \"[^t]|after \"not|strokes as \"n|kinds: \"n")
 endfunction()
-# both readers used together ("Use Ink Reader with Rosetta" in the slip): the
-# word chosen among their readings, and a password's not shown to ours
-function(newton_bothreaders_test name files reading)
-    add_test(NAME ${name} COMMAND newton --display 320x480 --headless 200
-             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/bothreaders.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
-    set_tests_properties(${name} PROPERTIES TIMEOUT 300
-                         ENVIRONMENT "NEWTON_INKREADER=${files};NEWTON_TRACE_ROSETTA=1"
-                         PASS_REGULAR_EXPRESSION "Ours read [0-9]+ strokes as \"${reading}\".*Rosetta \"to\"/[0-9]+: chosen among.*chooser: [0-9]+ ms: \"to\" kept \"to\".*bothreaders: done, 0 failed"
-                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]|chooser: [0-9]+ ms: \"[^t]|after \"not")
-endfunction()
-newton_bothreaders_test(host.NewtonBothReaders ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "ooo")
-set_tests_properties(host.NewtonBothReaders PROPERTIES FIXTURES_REQUIRED inkreader_files)
-newton_inkreader_test(host.NewtonInkReader ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "ooo")
-set_tests_properties(host.NewtonInkReader PROPERTIES FIXTURES_REQUIRED inkreader_files)
+newton_wordsby_test(host.NewtonWordsBy ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "ooo")
+set_tests_properties(host.NewtonWordsBy PROPERTIES FIXTURES_REQUIRED inkreader_files)
 if(NEWTON_INKREADER_FILES AND EXISTS "${NEWTON_INKREADER_FILES}/model.bin" AND EXISTS "${NEWTON_INKREADER_FILES}/words.tsv")
-    newton_inkreader_test(host.NewtonInkReader.real "${NEWTON_INKREADER_FILES}" "to")
-    newton_bothreaders_test(host.NewtonBothReaders.real "${NEWTON_INKREADER_FILES}" "to")
+    newton_wordsby_test(host.NewtonWordsBy.real "${NEWTON_INKREADER_FILES}" "to")
 endif()
 
 # "ton" and "to" written with the pen and read by Rosetta, the second at the first's caret (demo/write.ns)

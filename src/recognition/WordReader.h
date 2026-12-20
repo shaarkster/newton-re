@@ -52,7 +52,7 @@ struct WordReaderAnswer
 {
 	long	fCount;												// the best reading first
 	char	fWords[kWordReaderMaxWords][kWordReaderMaxLength];	// Mac Roman
-	float	fChances[kWordReaderMaxWords];						// their natural logarithms; set by a reader that watches
+	float	fChances[kWordReaderMaxWords];						// their natural logarithms, from a reader that has them (SWordReader::fChances)
 };
 
 enum
@@ -65,7 +65,7 @@ enum
 struct SWordReader
 {
 	const char*	fName;				// "Boox": in the traces
-	const char*	fTitle;				// the checkbox's text
+	const char*	fTitle;				// the checkbox's text, or its choice's in "Words read by"
 	void		(*fUse)(bool on);	// turned on or off; nil for nothing to do
 	// The word's strokes (`counts` of points each) sent to be read ==>
 	// whether they were.  It does not wait for the answer: fAnswer says
@@ -74,23 +74,30 @@ struct SWordReader
 	bool		(*fAsk)(const WordReaderPoint* points, const long* counts, long strokes);
 	int			(*fAnswer)(WordReaderAnswer* answer);
 	void		(*fGiveUp)(void);		// nil for nothing to do
-	// A reader that only watches: given the word's strokes and Rosetta's
-	// reading, it reads them in its own time and logs both
-	// ("reader: ... ; Rosetta ...: logged"), and Rosetta's stands, the writer
-	// not kept waiting.  nil for one whose readings are used (fAsk).  With
-	// both readers in use (UseBothReaders) it is asked as the others are, and
-	// the word chooser chooses among its readings and Rosetta's.
-	void		(*fLog)(const WordReaderPoint* points, const long* counts, long strokes, const char* rosetta);
+	bool		fChances;				// its answers have their chances, for the word chooser
 };
 
-void				SetHostWordReader(const SWordReader* reader);	// the one this host has; nil for none
+// Who reads the words: Rosetta, with or without another.  There may be two
+// others, the machine's own engine (a Boox's) and the project's ink reader.
+enum
+{
+	kWordsByRosetta,
+	kWordsByBoth,			// chosen among Rosetta's readings and the ink reader's (WordChooser.h)
+	kWordsByInkReader,		// the ink reader's first, then Rosetta's
+	kWordsByHost			// the machine's first, then Rosetta's
+};
+
+void				SetHostWordReader(const SWordReader* reader);	// the machine's; nil for none
 const SWordReader*	HostWordReader(void);
-void				UseHostWordReader(bool on);
-bool				UsingHostWordReader(void);						// on, and there is one
-// The word chosen from Rosetta's readings and those of a reader that
-// otherwise watches (WordChooser.h): the `hostBothReaders` slot, off until set
-void				UseBothReaders(bool on);
-bool				UsingBothReaders(void);							// on, there is one, and the chooser has its counts
+void				SetInkWordReader(const SWordReader* reader);	// the project's own
+const SWordReader*	InkWordReader(void);
+bool				CanReadWordsBy(long by);						// what that needs is there
+void				UseWordsBy(long by);							// Rosetta until called, or where it cannot
+long				WordsBy(void);
+// For experiments: every reader there is shown each word and its readings
+// are logged, whichever is used.  The writer waits for the slowest.
+void				CompareWordReaders(bool on);
+bool				ComparingWordReaders(void);
 
 // What Rosetta's `words` become: the reader's first, then those of
 // Rosetta's it has not said already.  `out` and `outScores` hold

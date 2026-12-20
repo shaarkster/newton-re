@@ -3,19 +3,15 @@
 
 	Contains:	The project's own reader of handwritten words
 				(recognition/InkReader.h) as the host's word reader
-				(recognition/WordReader.h), for now one that only watches:
-				each word Rosetta reads is read again on a thread of its own,
-				at a lower priority, and both readings are logged, so that
-				the two can be compared over a session of real writing
-				(docs/recognition/ink-reader.md).  Rosetta's reading stands
-				and the writer is never kept waiting.
+				(recognition/WordReader.h), on a thread of its own at a
+				lower priority (docs/recognition/ink-reader.md).
 
 				The network and its word list are not in the repository
 				(the network was trained on a set of writing for
 				non-commercial use): they are looked for in the directory
 				NEWTON_INKREADER names, else in inkreader/ beside the newton
 				program, as model.bin and words.tsv.  Without them there is
-				no reader and no checkbox.
+				no reader.
 */
 
 #ifndef __HOSTINKREADER_H

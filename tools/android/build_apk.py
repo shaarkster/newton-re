@@ -54,6 +54,9 @@ def main():
     ap.add_argument("--objects", default="build/android/romsrc-objects.bin")
     ap.add_argument("--words", default=os.path.join(HERE, "../../src/recognition/data/english-words.bin"),
                     help="the word chooser's counts")
+    ap.add_argument("--inkreader", metavar="FOLDER",
+                    help="for experiments: our own handwriting reader's model.bin and words.tsv (trained on BRUSH, "
+                         "non-commercial use only: not for a package that is given away)")
     ap.add_argument("--out", default="build/android/newton.apk")
     ap.add_argument("--sdk", default=os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Library/Android/sdk"))
     ap.add_argument("--ndk", default=os.environ.get("ANDROID_NDK_HOME") or "/opt/homebrew/share/android-ndk")
@@ -96,6 +99,8 @@ def main():
             dst.write(stripped, "lib/%s/libnewton.so" % ABI)
             dst.write(args.objects, "assets/romsrc-objects.bin")
             dst.write(args.words, "assets/english-words.bin")
+            for name in ("model.bin", "words.tsv") if args.inkreader else ():
+                dst.write(os.path.join(args.inkreader, name), "assets/inkreader-" + name)
             if args.overlay:
                 dst.writestr("assets/overlay.flag", "overlay")
             if args.diag:
