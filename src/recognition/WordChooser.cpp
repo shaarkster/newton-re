@@ -63,9 +63,17 @@ struct Kept
 	char	fText[kMaxWord + 2];
 };
 static bool				gSecond = false;
-static Kept				gNow[kKept], gThen[kKept];		// this word's, the best first; the one before's, the one written first
+static Kept*			gNow = nullptr;					// this word's, the best first (4 KB with the next two, made when switched on: the
+														// T-Deck's internal memory has none to spare)
+static Kept*			gThen = nullptr;				// the one before's, the one written first
 static long				gNowCount = 0, gThenCount = 0;
 static bool				gRevised = false;
+// Those waiting for the next word to be written: words are read several at a
+// time, before the first of them is on the page
+struct Waiting { char fWas[kMaxWord + 2], fNow[kMaxWord + 2], fWord[kMaxWord + 2]; };
+const long				kWaiting = 8;
+static Waiting*			gWaiting = nullptr;
+static long				gWaitingCount = 0;
 static char				gWas[kMaxWord + 2], gIs[kMaxWord + 2];
 
 
@@ -363,7 +371,20 @@ Reconsider(void)
 }
 
 
-void	UseSecondThoughts(bool on)		{ gSecond = on; gThenCount = 0; gRevised = false; }
+void
+UseSecondThoughts(bool on)
+{
+	if (on && gNow == nullptr)
+	{
+		gNow = (Kept*) malloc(2 * kKept * sizeof(Kept) + kWaiting * sizeof(Waiting));
+		gThen = gNow + kKept;
+		gWaiting = (Waiting*) (gThen + kKept);
+	}
+	gSecond = on && gNow != nullptr;
+	gNowCount = gThenCount = gWaitingCount = 0;
+	gRevised = false;
+}
+
 bool	UsingSecondThoughts(void)		{ return gSecond && gWordCount > 0; }
 
 bool
@@ -374,12 +395,6 @@ SecondThought(const char** was, const char** now)
 	return gRevised;
 }
 
-
-// Those waiting for the next word to be written: words are read several at a
-// time, before the first of them is on the page
-struct Waiting { char fWas[kMaxWord + 2], fNow[kMaxWord + 2], fWord[kMaxWord + 2]; };
-static Waiting	gWaiting[8];
-static long		gWaitingCount = 0;
 
 // The same but for the first letter's capital, which the page may have put there
 static bool
@@ -392,8 +407,9 @@ AsWritten(const char* a, const char* b)
 void
 RememberSecondThought(const char* was, const char* now, const char* word)
 {
-	const long most = (long) (sizeof(gWaiting) / sizeof(gWaiting[0]));
-	if (gWaitingCount == most)
+	if (!gSecond)
+		return;
+	if (gWaitingCount == kWaiting)
 		memmove(gWaiting, gWaiting + 1, (size_t) --gWaitingCount * sizeof(Waiting));
 	Waiting* w = &gWaiting[gWaitingCount++];
 	snprintf(w->fWas, sizeof(w->fWas), "%s", was);
