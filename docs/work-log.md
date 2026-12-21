@@ -9,6 +9,13 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-20: The Move's writing tidied after half a second
+
+"Writing tidied" (the reMarkable's pen rest before what was written goes out
+in the quality waveform, `NEWTON_RM_INK_REST`) is half a second by default,
+not 1.5 s: tried at 0.5 s on the Move, the ink cleared sooner after the pen
+stopped, and the owner preferred it.
+
 ## 2026-12-20: The word before put right by the next one, as an experiment
 
 "Correct the word before" in the Developer panel: the word chooser keeps a word's best
