@@ -58,6 +58,8 @@
 #include "Animate.h"
 #include "Stroke.h"
 #include "DragDrop.h"
+#include "RecogTrace.h"		// (host: the [scroll] trace)
+#include <stdio.h>
 
 
 // ROM 0x001ede1c FGetView__FRC6RefVarT1
@@ -1394,6 +1396,8 @@ FRevealEffectX(RefArg rcvr, RefArg distance, RefArg bounds, RefArg sound, RefArg
 	{
 		TView* view = FailGetView(rcvr);
 		Rect box;
+		if (RecogTracing(kTraceArbiter))		// HOST ONLY: each scroll a view makes (Notes' arrows)
+			fprintf(stderr, "[scroll] %.0f ms: RevealEffect by %ld\n", RecogTraceMs(), ISINT(distance) ? (long) RINT(distance) : 0L);
 		if (FromObject(bounds, box))
 		{
 			TAnimate anim;

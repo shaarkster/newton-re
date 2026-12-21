@@ -17,6 +17,7 @@
 #include "Screen.h"				// BlitToScreens
 #include "Rects.h"
 #include <stdio.h>
+#include "RecogTrace.h"
 #include <stdint.h>
 
 static StrokeQueue	sQ;								// ROM 0x0c106d84 sQ - the queue gStrokeQ points to
@@ -263,6 +264,19 @@ InitHiliteState(TStroke* stroke, StrokeHiliteState* last, StrokeHiliteState* sta
 }
 
 
+// HOST ONLY: with the arbiter's trace on, what a stroke was taken for and
+// the times the tablet stamped on it (ticks) - a scroll arrow that went too
+// far on the reMarkable Move (2026-12-21) was a tap taken for something else?
+static void
+TraceClick(const char* what, const StrokeHiliteState* last, const StrokeHiliteState* state)
+{
+	if (RecogTracing(kTraceArbiter))
+		fprintf(stderr, "[click] %.0f ms: %s at %ld,%ld: down %lu up %lu, the last tap's up %lu (%ld ticks before)\n", RecogTraceMs(), what,
+				(long) (state->fStart.x >> 16), (long) (state->fStart.y >> 16), (unsigned long) state->fDownTime, (unsigned long) state->fUpTime,
+				(unsigned long) last->fUpTime, (long) (state->fDownTime - last->fUpTime));
+}
+
+
 // ROM 0x001ff934 CheckHiliteState__FP7TStrokeP17StrokeHiliteStateT2Uc
 // The stroke's newest point judged (done: it is the pen-up).  While the
 // pen has not moved twice gHiliteDistance from the start, holding it 45
@@ -300,6 +314,7 @@ CheckHiliteState(TStroke* stroke, StrokeHiliteState* last, StrokeHiliteState* st
 		{
 			stroke->fClickEvent = kHiliteClick;
 			state->fEvent = 2;
+			TraceClick("held still (a hilite)", last, state);		// (host)
 			return true;
 		}
 	}
@@ -321,6 +336,7 @@ CheckHiliteState(TStroke* stroke, StrokeHiliteState* last, StrokeHiliteState* st
 				{
 					stroke->fClickEvent = kTapDragClick;
 					state->fEvent = 4;
+					TraceClick("a tap-and-drag", last, state);		// (host)
 					return look;
 				}
 			}
@@ -332,11 +348,13 @@ CheckHiliteState(TStroke* stroke, StrokeHiliteState* last, StrokeHiliteState* st
 			{
 				state->fEvent = 3;
 				stroke->fClickEvent = kDoubleTapClick;
+				TraceClick("a double tap", last, state);		// (host)
 			}
 			else
 			{
 				stroke->fClickEvent = kTapClick;
 				state->fEvent = 1;
+				TraceClick("a tap", last, state);		// (host)
 			}
 			return look;
 		}
