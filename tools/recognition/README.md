@@ -103,6 +103,14 @@ ended by the number of words, by which a list cut short is known.
 it wrote before may be given again.  **Output.**  The list; the number of
 words and bytes are printed.
 
+Or, with `--lexicons romsrc/lexicons`, the list made from the Newton's own
+word lists, as the one in use (73,831 words): every list but the six that
+are no words (letters, symbols, prefixes, suffixes, the empty one), in small
+letters, without what the reader's alphabet cannot spell (other languages'
+accented words); a word on the list of frequent words gets 1.5 x its class
+(`--frequent`).  Test: `test_inkreader_words.py` (ctest `tools.InkReaderWords`).
+
 ```sh
 python3 tools/recognition/inkreader_words.py words.txt -o words.tsv
+python3 tools/recognition/inkreader_words.py --lexicons romsrc/lexicons -o words.tsv
 ```

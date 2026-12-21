@@ -43,10 +43,9 @@ touches no object heap, so it can run on a thread of its own.
 - `words.tsv`: the words it may read, a `word<TAB>bonus` line each, the bonus
   the natural logarithm of a frequent word's advantage (`word` alone has
   none), and at the end `<TAB>count`, how many words there are.
-  `tools/recognition/inkreader_words.py` writes it from such lines.  The
-  words in use were put together outside the repository from the Newton's own
-  word lists (`romsrc/lexicons`).  NOT YET: a tool in this repository that
-  does that.
+  `tools/recognition/inkreader_words.py` writes it from such lines, or
+  (`--lexicons romsrc/lexicons`) from the Newton's own word lists, which is
+  how the list in use is made (byte for byte, ctest `tools.InkReaderWords`).
 
 A damaged file is refused whole and the reader stays off, with a line on the
 standard error naming the file: a network of the wrong length or with a

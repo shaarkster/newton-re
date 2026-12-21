@@ -3324,6 +3324,12 @@ if(Python3_FOUND)
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     # every file that marks a ROM bug fixed asks the switch for it
     # (tools/newton-rom/analysis/rombugs.py, docs/rom-bugs.md)
+    # our handwriting reader's word list made from the Newton's own word lists
+    # as the one in use (tools/recognition/inkreader_words.py --lexicons)
+    add_test(NAME tools.InkReaderWords
+             COMMAND ${Python3_EXECUTABLE} tools/recognition/test_inkreader_words.py
+             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(tools.InkReaderWords PROPERTIES TIMEOUT 60)
     add_test(NAME tools.RomBugs
              COMMAND ${Python3_EXECUTABLE} tools/newton-rom/analysis/rombugs.py src --check
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
