@@ -908,6 +908,7 @@ DoOverflowLearning(RefArg list)
 		RefVar oldest(GetArraySlotRef(info, 0));
 		DoEntryLearning(oldest, 0);
 		ArrayRemoveCount(info, 0, 1);
+		HostForgetDoubtsWithoutReadings();		// HOST ONLY (TParagraphView::MarkDoubtfulWord)
 	}
 }
 

@@ -142,14 +142,15 @@ TParagraphView::Constructor(RefArg context, TView* parent)
 
 
 // HOST ONLY: the words the chooser doubts (SuggestWordBefore, MarkDoubtfulWord),
-// each underlined with a dotted line until it is dealt with: its view
-// (compared, never followed: the destructor forgets its marks), where it is and
-// what it is.  The oldest goes when there is no room for another.
+// each underlined with a dotted line until it is dealt with: its view (never a
+// view that is gone: the destructor forgets its marks), where it is and what it
+// is.  The oldest goes when there is no room for another.
+const long		kMostDoubtfulLength = 72;	// characters of a word, at most
 struct DoubtfulWord
 {
 	const TParagraphView*	fView;
 	long					fStart, fLength;
-	UniChar					fText[74];
+	UniChar					fText[kMostDoubtfulLength + 1];
 };
 const long		kMostDoubtful = 16;
 static DoubtfulWord	gDoubtful[kMostDoubtful];
@@ -6633,7 +6634,7 @@ TParagraphView::SuggestWordBefore(long offset, const UniChar* word)
 	long start = stop;
 	while (start > 0 && !IsWhiteSpace(chars[start - 1]) && chars[start - 1] != 0xF701)
 		start--;
-	const long kMost = 72;
+	const long kMost = kMostDoubtfulLength;
 	if (stop == offset || start == stop || stop - start >= kMost || Ustrlen(word) >= (ULong) kMost)
 		return;
 	UniChar there[kMost];
@@ -6671,13 +6672,16 @@ TParagraphView::SuggestWordBefore(long offset, const UniChar* word)
 
 // HOST ONLY: the word at `start` marked as doubtful (drawn by PostDraw on the
 // screen only: not in the text, never printed).  The mark stays until the word
-// is edited or replaced (AdjustDoubtfulWords) or the view goes.
+// is edited or replaced (AdjustDoubtfulWords), its other readings are no longer
+// kept (HostForgetDoubtsWithoutReadings), or the view goes.  Only a word whose
+// readings are kept: a double tap must have something to offer.
 void
 TParagraphView::MarkDoubtfulWord(long start, long length)
 {
 	RefVar text(Text());
 	const UniChar* chars = GetCString(text);
-	if (start < 0 || length <= 0 || length > 72 || start + length > (long) Ustrlen(chars))
+	if (start < 0 || length <= 0 || length > kMostDoubtfulLength || start + length > (long) Ustrlen(chars)
+	 || ISNIL(RefVar(FindWordInfo(this, start))))
 		return;
 	for (long i = gDoubtfulCount - 1; i >= 0; i--)
 		if (gDoubtful[i].fView == this && gDoubtful[i].fStart == start)
@@ -6715,28 +6719,11 @@ TParagraphView::AdjustDoubtfulWords(long offset, long removed, long inserted)
 }
 
 
-// HOST ONLY: the area of mark `i`'s underline (its characters' boxes, the
-// line drawn in their bottom rows) while the word is still there as it was,
-// on its own; otherwise (changed by a way AdjustDoubtfulWords does not see,
-// or joined to what was written beside it) the mark is forgotten.
-// ==> whether there is one to draw.
+// HOST ONLY: where the underline of the characters from `start` to `stop`
+// goes - their boxes' bottom rows but one.  ==> whether it shows.
 Boolean
-TParagraphView::DoubtfulWordArea(long i, Rect* area)
+TParagraphView::UnderlineArea(long start, long stop, Rect* area)
 {
-	DoubtfulWord* mark = &gDoubtful[i];
-	if (mark->fView != this)
-		return false;
-	RefVar text(Text());
-	const UniChar* chars = GetCString(text);
-	const long start = mark->fStart, stop = start + mark->fLength;
-	if (stop > (long) Ustrlen(chars)
-	 || memcmp(chars + start, mark->fText, (size_t) mark->fLength * sizeof(UniChar)) != 0
-	 || (start > 0 && !IsWhiteSpace(chars[start - 1]))
-	 || (chars[stop] != 0 && !IsWhiteSpace(chars[stop])))
-	{
-		ForgetDoubtful(i);
-		return false;
-	}
 	SetRect(area, 0, 0, 0, 0);
 	for (long k = start; k < stop; k++)
 	{
@@ -6752,6 +6739,53 @@ TParagraphView::DoubtfulWordArea(long i, Rect* area)
 			UnionRect(area, &line, area);
 	}
 	return !EmptyRect(area);
+}
+
+
+// HOST ONLY: the area of mark `i`'s underline while the word is still there as
+// it was, a word of its own (no letter or digit joined to it: punctuation
+// beside it is fine) whose readings are still kept; otherwise (changed in a
+// way AdjustDoubtfulWords does not see) the mark is forgotten.
+// ==> whether there is one to draw.
+Boolean
+TParagraphView::DoubtfulWordArea(long i, Rect* area)
+{
+	DoubtfulWord* mark = &gDoubtful[i];
+	if (mark->fView != this)
+		return false;
+	RefVar text(Text());
+	const UniChar* chars = GetCString(text);
+	const long start = mark->fStart, stop = start + mark->fLength;
+	if (stop > (long) Ustrlen(chars)
+	 || memcmp(chars + start, mark->fText, (size_t) mark->fLength * sizeof(UniChar)) != 0
+	 || (start > 0 && IsAlphaNumeric(chars[start - 1]))
+	 || IsAlphaNumeric(chars[stop])
+	 || ISNIL(RefVar(FindWordInfo(this, start))))
+	{
+		ForgetDoubtful(i);
+		return false;
+	}
+	return UnderlineArea(start, stop, area);
+}
+
+
+// HOST ONLY (DoOverflowLearning): the readings of the oldest words have gone;
+// a doubtful word among them is no longer marked - a double tap would no
+// longer offer the suggestion - and its underline is taken off the screen.
+void
+HostForgetDoubtsWithoutReadings(void)
+{
+	for (long i = gDoubtfulCount - 1; i >= 0; i--)
+	{
+		TParagraphView* view = (TParagraphView*) gDoubtful[i].fView;
+		const long start = gDoubtful[i].fStart;
+		if (NOTNIL(RefVar(FindWordInfo(view, start))))
+			continue;
+		Rect area;
+		if (view->UnderlineArea(start, start + gDoubtful[i].fLength, &area))
+			view->Dirty(&area);
+		ForgetDoubtful(i);
+	}
 }
 
 

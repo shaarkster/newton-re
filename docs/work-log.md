@@ -18,10 +18,13 @@ Now the word stays as written; the chooser's word is put first among its other
 readings (and kept ahead of the other capitalisation the corrector adds), and
 the word is underlined with dots that stay until it is edited, replaced, undone
 or its view goes; edits before it move the mark.  The Developer checkbox is
-"Suggest for the word before".  `TParagraphView::SuggestWordBefore`,
+"Suggest for the word before (experimental)".  `TParagraphView::SuggestWordBefore`,
 `MarkDoubtfulWord`, `AdjustDoubtfulWords`; `HostDoubtfulWord()`; ctest
-`host.NewtonSecondThought` rewritten.  `docs/recognition/word-chooser.md`,
-"Second thoughts".
+`host.NewtonSecondThought` rewritten.  Checked against the code rules after:
+the mark now goes with the word's readings (after 40 words), punctuation beside
+the word keeps it, an ink word before it no longer drops it; the demo's steps
+check the screen rather than passing after a wait in vain, and the ctest stops
+at 60 s (it takes 10).  `docs/recognition/word-chooser.md`, "Second thoughts".
 
 ## 2026-12-21: A tap on the button bar's arrow scrolls once
 

@@ -155,7 +155,7 @@
 				{_proto: @164,											// protoCheckbox
 				 viewBounds: {left: 10, top: top + 44, right: -10, bottom: top + 62},
 				 viewJustify: 48,
-				 text: "Suggest for the word before",
+				 text: "Suggest for the word before (experimental)",
 				 buttonValue: true,
 				 viewValue: nil,
 				 secondSwitch: true,

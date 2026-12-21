@@ -43,7 +43,7 @@ too (`ink-reader.md`, "Both readers together").
 
 ## Second thoughts
 
-With "Suggest for the word before" checked in the Developer panel (an experiment, off
+With "Suggest for the word before (experimental)" checked in the Developer panel (off
 at first; `hostSecondThoughts` in the user configuration) a word is also
 judged by the one after it.  A word's dozen best readings are kept; when the
 next word is read, the two are chosen together, each reading of the first with the second's best after
@@ -64,10 +64,15 @@ for three seconds.  Now the chooser only suggests:
   word's other capitalisation ahead of it (`FAddCapitalizedEntry`, host only);
   one tap takes it, as any pick does;
 - the word is underlined with dots (two by two pixels, four apart, near the
-  bottom of its characters) that stay until it is dealt with: edited, replaced
-  by a pick (even of itself), undone, or its paragraph's view closed (leaving
-  the note).  Text changed before it moves the mark along
-  (`AdjustDoubtfulWords`, from `HandleReplaceText`).  It is drawn on the screen
+  bottom of its characters) that stay until it is dealt with: edited (a letter
+  or digit joined to it; punctuation beside it is fine), replaced by a pick
+  (even of itself), undone, or its paragraph's view closed (leaving the note).
+  Text changed before it moves the mark along (`AdjustDoubtfulWords`, from
+  `HandleReplaceText`).  The mark also goes, and its dots with it, when the
+  machine lets go of the word's readings (it keeps the last 40 words':
+  `DoOverflowLearning` calls `HostForgetDoubtsWithoutReadings`), since a double
+  tap could no longer offer the suggestion; a word without kept readings is
+  never marked.  It is drawn on the screen
   only (`PostDraw`, not when printing; never in the text).  Up to 16 marks at
   once; `MarkDoubtfulWord` is for other checks to use too ("Check Handwriting
   Context").

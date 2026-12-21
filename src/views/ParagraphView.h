@@ -413,6 +413,7 @@ public:
 	void		MarkDoubtfulWord(long start, long length);			// HOST ONLY: underlined (dotted) until dealt with
 	void		AdjustDoubtfulWords(long offset, long removed, long inserted);	// HOST ONLY
 	Boolean		DoubtfulWordArea(long i, Rect* area);				// HOST ONLY
+	Boolean		UnderlineArea(long start, long stop, Rect* area);	// HOST ONLY
 	void		DrawDoubtfulWords(void);							// HOST ONLY
 	virtual long	HandleInkWord(RefArg cmd, Boolean reallyDoIt);	// ROM 0x001722a4 HandleInkWord__14TParagraphViewFRC6RefVarUc
 	Boolean		WordCommand(RefArg cmd);				// ROM 0x0016c658 RealDoCommand__14TParagraphViewFRC6RefVar +0xbc (aeWord)
@@ -586,5 +587,7 @@ Ref		NewCorrectInfo(void);						// ROM 0x0007623c NewCorrectInfo__Fv
 // HOST ONLY: where the underline of the newest doubtful word is drawn
 // (global coordinates).  ==> whether there is one
 Boolean	HostDoubtfulWordArea(Rect* area);
+// HOST ONLY: the doubtful words whose readings are no longer kept unmarked
+void	HostForgetDoubtsWithoutReadings(void);
 
 #endif	/* __PARAGRAPHVIEW_H */

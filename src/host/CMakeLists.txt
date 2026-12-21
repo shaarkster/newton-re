@@ -1721,9 +1721,10 @@ set_tests_properties(host.NewtonWordChooser PROPERTIES TIMEOUT 300
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
 
 # "Suggest for the word before": the word before doubted (dotted underline, suggestion first) as the next one is written
-add_test(NAME host.NewtonSecondThought COMMAND newton --display 320x480 --headless 200
+# (about 10 s: a step that throws ends it at 60 s, not 200)
+add_test(NAME host.NewtonSecondThought COMMAND newton --display 320x480 --headless 60
          --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/secondthought.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
-set_tests_properties(host.NewtonSecondThought PROPERTIES TIMEOUT 300
+set_tests_properties(host.NewtonSecondThought PROPERTIES TIMEOUT 90
                      PASS_REGULAR_EXPRESSION "secondthought: done, 0 failed"
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
 
