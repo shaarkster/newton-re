@@ -45,6 +45,8 @@ hcBase := {_proto: @protoApp, appSymbol: '|HWCollect:newtonre|, title: "Handwrit
   kBatch: 10,
   soup: nil, settings: nil, strokes: nil, startTime: nil, endTime: nil, written: 0,
   strokeTimes: nil, shapes: nil,
+  // print, cursive or mixed: chosen each time the application is opened
+  sessionStyle: nil,
 
   viewSetupFormScript: func()
     begin
@@ -54,12 +56,13 @@ hcBase := {_proto: @protoApp, appSymbol: '|HWCollect:newtonre|, title: "Handwrit
                 ownerApp: appSymbol, ownerAppName: "Handwriting", userDescr: "Writing collected for training a recognizer",
                 indexes: []});
       settings := nil;
+      sessionStyle := nil;
       local c := soup:Query({validTest: func(e) e.kind = 'settings});
       settings := c:Entry();
       if not settings then
         settings := soup:AddToDefaultStoreXmit({kind: 'settings, agreed: nil,
                       writer: NumberStr(Random(100000, 999999)) & NumberStr(Random(100000, 999999)),
-                      hand: "right", style: "print", input: "pen", next: Random(0, 99999), count: 0}, appSymbol);
+                      hand: "right", input: "pen", next: Random(0, 99999), count: 0}, appSymbol);
       // each writer's own order: from a place of their own, a step of
       // their own (a prime the list's length is not a multiple of)
       if not settings.step then
@@ -96,16 +99,17 @@ hcBase := {_proto: @protoApp, appSymbol: '|HWCollect:newtonre|, title: "Handwrit
       shapes := nil;
     end,
 
-  ShowPage: func(page)
+  // (page, not self.page: the "i" button calls this with itself as self)
+  ShowPage: func(which)
     begin
       foreach v in [consentPage, detailsPage, writePage] do
-        if v <> page then v:Hide();
-      page:Show();
+        if v <> which then v:Hide();
+      which:Show();
       foreach b in [statusBar.redoButton, statusBar.skipButton, statusBar.nextButton] do
-        if page = writePage then b:Show() else b:Hide();
-      if page = consentPage then statusBar.actionButton:Hide() else statusBar.actionButton:Show();
-      self.page := if page = consentPage then 'consent else if page = detailsPage then 'details else 'write;
-      if page = writePage then writePage:Prepare();
+        if which = writePage then b:Show() else b:Hide();
+      if which = consentPage then statusBar.actionButton:Hide() else statusBar.actionButton:Show();
+      page := if which = consentPage then 'consent else if which = detailsPage then 'details else 'write;
+      if which = writePage then writePage:Prepare();
     end,
 
   // the device: Gestalt's system information, and whether it is a newton-re build
@@ -169,7 +173,7 @@ hcBase := {_proto: @protoApp, appSymbol: '|HWCollect:newtonre|, title: "Handwrit
     begin
       local entry := {kind: 'sample, version: 2, prompt: :Prompt(), strokes: strokes,
                       startTime: startTime, endTime: endTime, strokeTimes: strokeTimes, made: Time(),
-                      writer: settings.writer, hand: settings.hand, style: settings.style, input: settings.input,
+                      writer: settings.writer, hand: settings.hand, style: sessionStyle, input: settings.input,
                       licence: kLicence, device: :Device(), n: settings.count};
       soup:AddToDefaultStoreXmit(entry, appSymbol);
       if GlobalFnExists('HostLoggingHandwriting) then :LogEntry(entry);
@@ -360,9 +364,27 @@ hcBase := {_proto: @protoApp, appSymbol: '|HWCollect:newtonre|, title: "Handwrit
 
   // the "i" button's own items, after About (protoInfoButton asks the
   // button, which inherits these from the application)
-  GenInfoAuxItems: func() [|Array|: "Writer number\u2026", "Delete samples\u2026"],
+  // (while writing, first the way back to the details page)
+  GenInfoAuxItems: func()
+    if page = 'write then [|Array|: "Writing choices\u2026", "Writer number\u2026", "Delete samples\u2026"]
+    else [|Array|: "Writer number\u2026", "Delete samples\u2026"],
   DoInfoAux: func(items, index)
-    if index = 0 then :DoSameWriter() else :DoDelete(),
+    begin
+      if Length(items) = 3 then index := index - 1;
+      if index < 0 then :ShowPage(detailsPage)
+      else if index = 0 then :DoSameWriter()
+      else :DoDelete();
+    end,
+
+  // a choice changed: ink written before it, not yet kept, is thrown away,
+  // so that no sample is marked with a choice it was not written under
+  ChoiceChanged: func()
+    if Length(strokes) > 0 then :ClearInk(),
+
+  StartWriting: func()
+    if sessionStyle then :ShowPage(writePage)
+    else GetRoot():Notify(kNotifyAlert, "Writing Collector",
+           "Please choose first how you will write this time: print, cursive or mixed."),
 
   // "Delete samples...": the slip that deletes the samples sent, or all of
   // them, and if asked gives the writer a new number
@@ -447,17 +469,25 @@ hcConsent := {preallocatedContext: 'consentPage, viewClass: 74, viewFlags: 1, vi
          base:ShowPage(detailsPage);
        end}]};
 
-// 2. three choices, each a button that steps through its values
+// 2. how the writing will be this time, asked at each opening, and the
+// writer's usual choices, which are remembered
 hcDetails := {preallocatedContext: 'detailsPage, viewClass: 74, viewFlags: 1, viewJustify: 240,
   viewBounds: {left: 8, top: 24, right: -8, bottom: -22},
   stepAllocateContext: [|Array|: 'handButton, hcHand, 'styleButton, hcStyle, 'inputButton, hcInput, 'writerView, hcWriter],
   handButton: nil, styleButton: nil, inputButton: nil, writerView: nil,
   stepChildren: [|Array|:
-    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 0, right: 0, bottom: 40},
-     viewFont: {family: 'espy, face: 0, size: 12},
-     text: "Tap a choice to change it. Write as you usually do."},
-    hcHand, hcStyle, hcInput,
-    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 136, right: 0, bottom: 180},
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 0, right: 0, bottom: 18},
+     viewFont: {family: 'espy, face: 1, size: 12},
+     text: "What will you write this time?"},
+    hcStyle,
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 44, right: 0, bottom: 72},
+     viewFont: {family: 'espy, face: 0, size: 10},
+     text: "Kept for every sentence until you close the application or change it here."},
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 80, right: 0, bottom: 98},
+     viewFont: {family: 'espy, face: 1, size: 12},
+     text: "Your usual choices"},
+    hcHand, hcInput,
+    {_proto: @protoStaticText, viewJustify: 48, viewBounds: {left: 0, top: 142, right: 0, bottom: 172},
      viewFont: {family: 'espy, face: 0, size: 10},
      text: "A mouse or trackpad is not handwriting: please write with a pen or stylus."},
     hcWriter,
@@ -466,7 +496,7 @@ hcDetails := {preallocatedContext: 'detailsPage, viewClass: 74, viewFlags: 1, vi
      buttonClickScript: func() base:DoSameWriter()},
     {_proto: @protoTextButton, viewJustify: 150, viewBounds: {left: 0, top: -30, right: 120, bottom: -6},
      text: "Start writing",
-     buttonClickScript: func() base:ShowPage(writePage)}]};
+     buttonClickScript: func() base:StartWriting()}]};
 
 hcWriter := {_proto: @protoStaticText, preallocatedContext: 'writerView, viewJustify: 48,
   viewBounds: {left: 0, top: 182, right: 0, bottom: 198},
@@ -474,20 +504,34 @@ hcWriter := {_proto: @protoStaticText, preallocatedContext: 'writerView, viewJus
   viewSetupFormScript: func() self.text := "Writer number: " & base:Grouped(settings.writer)};
 
 hcHand := {_proto: @protoLabelPicker, preallocatedContext: 'handButton, viewJustify: vjParentFullH + oneLineOnly,
-  viewBounds: {left: 0, top: 50, right: 0, bottom: 66},
+  viewBounds: {left: 0, top: 102, right: 0, bottom: 118},
   text: "Writing hand", indent: 100, slot: 'hand, labelCommands: [|Array|: "right", "left"],
   textSetup: func() settings.(slot),
+  // (the choice's font is larger than the label's: raised to its line)
+  viewSetupFormScript: func()
+    begin
+      inherited:?viewSetupFormScript();
+      entryLine.viewBounds := SetBounds(textIndent, -4, :LocalBox().right, -4);
+    end,
   labelActionScript: func(index)
     begin
+      if not StrEqual(settings.(slot), labelCommands[index]) then :ChoiceChanged();
       settings.(slot) := labelCommands[index];
       EntryChangeXmit(settings, appSymbol);
       nil;
     end};
 
-hcStyle := {_proto: hcHand, preallocatedContext: 'styleButton, viewBounds: {left: 0, top: 76, right: 0, bottom: 92},
-  text: "I write in", slot: 'style, labelCommands: [|Array|: "print", "cursive", "mixed"]};
+hcStyle := {_proto: hcHand, preallocatedContext: 'styleButton, viewBounds: {left: 0, top: 24, right: 0, bottom: 40},
+  text: "I'll write in", labelCommands: [|Array|: "print", "cursive", "mixed"],
+  textSetup: func() if sessionStyle then sessionStyle else "tap to choose",
+  labelActionScript: func(index)
+    begin
+      if sessionStyle and not StrEqual(sessionStyle, labelCommands[index]) then :ChoiceChanged();
+      sessionStyle := labelCommands[index];
+      nil;
+    end};
 
-hcInput := {_proto: hcHand, preallocatedContext: 'inputButton, viewBounds: {left: 0, top: 102, right: 0, bottom: 118},
+hcInput := {_proto: hcHand, preallocatedContext: 'inputButton, viewBounds: {left: 0, top: 122, right: 0, bottom: 138},
   text: "I write with", slot: 'input, labelCommands: [|Array|: "pen", "finger", "mouse or trackpad"]};
 
 // 3. the sentence, the ink and Redo, Skip and Next (in the status bar, and
@@ -519,7 +563,9 @@ hcCount := {preallocatedContext: 'countView, _proto: @protoStaticText, viewJusti
 // so that only the first of a word would come, and the rest as a bundle
 // (viewRawInkScript) without their own times
 hcInk := {preallocatedContext: 'inkView, viewClass: 74, viewFlags: 1537, viewFormat: 337, viewJustify: 240,
-  viewBounds: {left: 0, top: 76, right: 0, bottom: -18},
+  // (a pixel in: its frame lies outside it, and what is outside the page stays
+  // on the screen when the page is hidden)
+  viewBounds: {left: 1, top: 76, right: -1, bottom: -18},
   // (no Dirty: the system has the stroke's own box drawn again)
   viewStrokeScript: func(unit)
     begin

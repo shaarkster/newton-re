@@ -48,7 +48,8 @@ def main(argv):
     # beamed copy of it, put away)
     mail = [m for m in mailed if logged and m.get("n") == logged[0]["n"]]
     note = [m for m in mailed if m.get("n") == 99]
-    same = (len(logged) == 1 and len(mail) == 1
+    # (the second logged is written after "cursive" is chosen)
+    same = ([s["style"] for s in logged] == ["print", "cursive"] and len(mail) == 1
             and all(mail[0].get(k) == v for k, v in logged[0].items()))
     extra = same and isinstance(mail[0].get("device"), dict) and mail[0]["device"].get("newtonre") == 1 \
         and all(isinstance(mail[0].get(k), int) for k in ("made", "startTime", "endTime"))

@@ -22,10 +22,17 @@ the close box), with three pages between them.
    choice, 2026-12-18, "for now": a later change of licence would apply
    only to writing collected after it, so each sample keeps its own.)
    "No thanks" closes the application and nothing is kept; "I agree" goes on.
-2. **Details:** three label pickers - the writing hand (right, left), the
-   way of writing (print, cursive, mixed) and what is written with (pen,
-   finger, mouse or trackpad: a mouse's writing is kept but marked, as it
-   is not handwriting) - and "Start writing".
+2. **Details:** first "What will you write this time?", a label picker of
+   the way of writing (print, cursive, mixed).  It is asked each time the
+   application is opened ("tap to choose"; "Start writing" waits for it) and
+   holds for every sentence until the application is closed or it is
+   changed, so that no sample is marked by a choice forgotten from another day.
+   Then the usual choices, which are remembered: the writing hand (right,
+   left) and what is written with (pen, finger, mouse or trackpad: a
+   mouse's writing is kept but marked, as it is not handwriting).  While
+   writing, "Writing choices…" in the "i" button's list comes back here;
+   changing a choice throws away ink not yet kept with Next, and the samples
+   already kept stay as they were marked.
 3. **Writing:** the sentence at the top, the writing area under it, a
    counter, and Redo (the ink thrown away), Skip (the next sentence,
    nothing kept) and Next (the ink kept, the next sentence) twice: in a row
@@ -81,7 +88,7 @@ entry a sample:
 | `n` | the sample's number for this writer (0, 1, ...; samples kept before it was added have none: `made` stands in) |
 | `sent` | when it was mailed (the mail format's `TextScript`), so the next mail takes the ones not yet sent |
 | `received` | on a Newton the samples were beamed to: when it put them away |
-| `hand`, `style`, `input` | the three choices |
+| `hand`, `style`, `input` | the three choices as they were when the sample was kept (`style` is not in the settings entry: it is the session's) |
 | `licence` | `"CC BY 4.0"` - kept with every sample, so that samples under another licence later stay told apart |
 | `device` | Gestalt's system information (manufacturer, machine type, ROM version and stage, screen size and resolution) and `newtonre` (true on a newton-re build) |
 
@@ -250,7 +257,8 @@ never made at all, so the three pages are made visible and two hidden.
 - ctest `host.NewtonHWCollect` (`src/host/demo/hwcollect.ns`, after
   `host.NewtonHWCollect.pkg` builds the package with this build's
   newtonscript; run by `demo_check.py`): installed, opened from the Extras
-  drawer, agreed to, the "i" button's About opened and closed, "to to"
+  drawer, agreed to, the "i" button's About opened and closed, "Start
+  writing" refused until "print" is picked, "to to"
   and a dot written at a real pen's pace (`PacePen`), Next - one sample in the soup and its log line; the Action
   button's picker offering Beam and Mail; the mail's text printed, which
   `demo_check.py` reads back with `fromlog.py` and finds the same sample as
@@ -258,7 +266,10 @@ never made at all, so the three pages are made visible and two hidden.
   encoder and the Python reader agree), the sample then marked sent; a
   beamed item put away twice, its sample added once; Copy to Notepad picked
   from the Action button, the note's text printed and found to hold the
-  beamed sample, and the note shown in the Notepad.
+  beamed sample, and the note shown in the Notepad; "Writing choices…"
+  while writing, "cursive" picked: the ink not kept gone, the next sample
+  cursive and the earlier ones print; the application opened again: the
+  style asked for again, the hand and pen remembered.
 - ctest `host.NewtonHWCollect.dock` (`src/host/demo/hwcollect-dock.ns`):
   `dock.py --soup` copies the soup off the store the demo left, and
   `tools.HWCollectFromSoup` reads its two samples back with `fromlog.py`.

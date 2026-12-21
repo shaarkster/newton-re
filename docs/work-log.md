@@ -9,6 +9,21 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-21: Print, cursive or mixed, chosen each session
+
+The Writing Collector's way of writing was one more remembered setting, and
+nothing led back to it once writing had begun, so a session's samples could
+carry another day's choice.  Now the details page asks it first, at each
+opening ("tap to choose"; "Start writing" waits, with a notice), and it holds until
+the application closes or it is changed through "Writing choices…", new in the
+"i" button's list while writing.  Changing any choice drops the ink not yet
+kept, so a sample never carries a choice it was not written under.  Hand and
+pen are remembered as before.  Found on the way: the "i" button runs the
+application's methods with itself as `self`, so `ShowPage`'s `self.page :=`
+set the button's slot, not the application's; and the writing area's frame lay
+a pixel outside its page, leaving two lines when the page was hidden.
+ctest `host.NewtonHWCollect` checks all of it.
+
 ## 2026-12-21: Suggest, don't change
 
 "Correct the word before" changed a word after it was shown, and on the Move

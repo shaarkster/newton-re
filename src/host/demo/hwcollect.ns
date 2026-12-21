@@ -52,6 +52,43 @@ hcNote := func() begin
 	found
 end;
 
+// every notice on the screen (protoNotifyForm: the only views with gyreOn)
+// closed, then done
+hcCloseNotices := func(done) begin
+	local slip := call findView with (GetRoot(), func(v) v.gyreOn);
+	if slip then begin
+		slip:Close();
+		AddDelayedCall(hcCloseNotices, [done], 400);
+	end else AddDelayedCall(done, nil, 400);
+end;
+
+// "to" written on the writing page
+hcWriteTo := func(done) begin
+	local box := GetRoot().(hcSym).writePage.inkView:GlobalBox();
+	PacePen(true);
+	call penWriteWord with ("to", box.left + 20, box.top + 60);
+	PacePen(nil);
+	call waitFor with ("hwcollect: to written", func() Length(GetRoot().(hcSym).strokes) >= 3, func() AddDelayedCall(done, nil, 300), 10);
+end;
+
+hcStart := func(done) begin
+	call tapButtonText with (GetRoot().(hcSym), "Start writing");
+	call waitFor with ("hwcollect: writing again", func() GetRoot().(hcSym).page = 'write, func() AddDelayedCall(done, nil, 300), 5);
+end;
+
+// the details page's style picker tapped and prefix picked in it
+hcPickStyle := func(prefix) func(done) begin
+	local b := GetRoot().(hcSym).detailsPage.styleButton:GlobalBox();
+	call tapAt with (b.left + 40, (b.top + b.bottom) div 2);
+	call waitFor with ("hwcollect: the style picker", func() call pickerUp with (), func() begin
+		call pickItem with (prefix);
+		call waitFor with ("hwcollect: " & prefix & " chosen", func() begin
+			local app := GetRoot().(hcSym);
+			app.sessionStyle and StrEqual(app.sessionStyle, prefix) and StrEqual(app.detailsPage.styleButton.entryLine.text, prefix)
+		end, func() AddDelayedCall(done, nil, 400), 5);
+	end, 5);
+end;
+
 wtIndex := 0;
 wtSteps := [
 	func(done) begin
@@ -84,6 +121,22 @@ wtSteps := [
 		GetRoot().(hcSym).aboutView:Close();
 		call waitFor with ("hwcollect: the About slip closed", func() not GetRoot().(hcSym).aboutView.viewCObject, done, 5);
 	end,
+	// nothing chosen yet: Start writing stays on the page and says so
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		call wtCheck with ("hwcollect: no style at opening", not app.sessionStyle
+			and StrEqual(app.detailsPage.styleButton.entryLine.text, "tap to choose"), app.sessionStyle);
+		call tapButtonText with (app, "Start writing");
+		call waitFor with ("hwcollect: a style asked for", func() call viewWithText with ("Please choose first"), func() AddDelayedCall(done, nil, 600), 5);
+	end,
+	call shotStep with ("hwcollect-ask"),
+	func(done) begin
+		call wtCheck with ("hwcollect: not writing without a style", GetRoot().(hcSym).page = 'details, "went on without");
+		call hcCloseNotices with (done);
+	end,
+	// "print" picked with the pen
+	call hcPickStyle with ("print"),
+	call shotStep with ("hwcollect-chosen"),
 	func(done) begin
 		call tapButtonText with (GetRoot().(hcSym), "Start writing");
 		call waitFor with ("hwcollect: the writing page", func() GetRoot().(hcSym).page = 'write, done, 5);
@@ -295,6 +348,64 @@ wtSteps := [
 		foreach f in hcKept do app.soup:AddToDefaultStoreXmit(f, app.appSymbol);
 		call wtCheck with ("hwcollect: the samples put back", call hcSamples with () = 2, "count " & call hcSamples with ());
 		AddDelayedCall(done, nil, 600);
+	end,
+	// Writing choices... in the i list, while writing: back to the details
+	// page; another style there throws away the ink not kept, and the next
+	// sample carries it, the earlier ones as they were
+	func(done) call hcCloseNotices with (done),
+	func(done) call hcStart with (done),
+	func(done) call hcWriteTo with (done),
+	func(done) begin
+		call tapCentre with (call findView with (GetRoot().(hcSym).statusBar, func(v) v.stdItems));
+		call waitFor with ("hwcollect: the i picker while writing", func() call pickerUp with (), done, 5);
+	end,
+	func(done) begin
+		call wtCheck with ("hwcollect: Writing choices in the i list", call hcInfoItem with ("Writing choices"), "no item");
+		call waitFor with ("hwcollect: back at the details page", func() GetRoot().(hcSym).page = 'details, func() AddDelayedCall(done, nil, 400), 5);
+	end,
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		call wtCheck with ("hwcollect: the style and the ink still there", StrEqual(app.sessionStyle, "print") and Length(app.strokes) > 0, app.sessionStyle);
+		call (call hcPickStyle with ("cursive")) with (done);
+	end,
+	call shotStep with ("hwcollect-changed"),
+	func(done) begin
+		call wtCheck with ("hwcollect: the ink not kept thrown away", Length(GetRoot().(hcSym).strokes) = 0, "still there");
+		call hcStart with (done);
+	end,
+	func(done) call hcWriteTo with (done),
+	func(done) begin
+		call tapButtonText with (GetRoot().(hcSym), "Next");
+		call waitFor with ("hwcollect: the cursive sample kept", func() call hcSamples with () = 3, done, 5);
+	end,
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		local print := 0, cursive := nil;
+		local c := app.soup:Query({validTest: func(e) e.kind = 'sample});
+		local e := c:Entry();
+		while e do begin
+			if StrEqual(e.style, "print") then print := print + 1 else if StrEqual(e.style, "cursive") then cursive := e;
+			e := c:Next();
+		end;
+		call wtCheck with ("hwcollect: the new style from the next sample on", print = 2 and cursive, print);
+		// (taken out again: the soup download test counts on two)
+		if cursive then EntryRemoveFromSoupXmit(cursive, app.appSymbol);
+		// opened again: the style asked for, the usual choices remembered
+		app:ShowPage(app.detailsPage);
+		app.detailsPage.handButton:pickActionScript(1);
+		app:Close();
+		AddDelayedCall(func() begin
+			GetRoot().(hcSym):Open();
+			call waitFor with ("hwcollect: open again", func() GetRoot().(hcSym).page = 'details, func() AddDelayedCall(done, nil, 400), 5);
+		end, nil, 500);
+	end,
+	func(done) begin
+		local app := GetRoot().(hcSym);
+		local d := app.detailsPage;
+		call wtCheck with ("hwcollect: the style asked for again", not app.sessionStyle and StrEqual(d.styleButton.entryLine.text, "tap to choose"), app.sessionStyle);
+		call wtCheck with ("hwcollect: the usual choices remembered", StrEqual(d.handButton.entryLine.text, "left") and StrEqual(d.inputButton.entryLine.text, "pen"), d.handButton.entryLine.text);
+		d.handButton:pickActionScript(0);
+		AddDelayedCall(done, nil, 300);
 	end,
 	// the note in the Notepad, as the writer sees it
 	func(done) begin
