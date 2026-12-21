@@ -145,7 +145,12 @@ newton.log in pieces, other threads' lines between them, and on the
 reMarkable Move (2026-12-17) a piece came ~1000 lines later, after Qt's
 warnings, or after the log had been copied, and one sample's middle was
 never put together right.  `fromlog.py` rejoins what it can; the soup
-(Copy to Notepad, Mail, `dock.py --soup`) is the whole ink.
+(Copy to Notepad, Mail, `dock.py --soup`) is the whole ink.  The cause:
+written to a file, stdout was buffered 4 KB at a time, so a longer line went
+out in pieces and stderr's lines landed between them.  Since 2026-12-20
+newton line-buffers stdout with room for 64 KB (not on Windows), so a
+sample's line is written whole (ctest `host.NewtonOutputLine`); a newton
+built before then still breaks them.
 
 - **Copy to Notepad** (the Action button's own item, a `routeScripts`
   entry): every sample not yet sent goes into the Notepad as the mail's

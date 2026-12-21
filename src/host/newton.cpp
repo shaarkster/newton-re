@@ -1196,6 +1196,20 @@ main(int argc, char** argv)
 	if (getenv("NEWTON_TRACE_MISSING") != nil || getenv("NEWTON_TRACE_EXCEPTIONS") != nil
 	 || getenv("NEWTON_UNBUFFERED") != nil)
 		setvbuf(stdout, nil, _IONBF, 0);
+#ifndef _WIN32
+	// otherwise a line at a time, with room for a long one: written to a
+	// file or a pipe, stdout was buffered 4 KB at a time, so a longer line
+	// (the Writing Collector's samples run to 10 KB) reached the log in
+	// pieces, and anything on stderr - in the same log on the reMarkable,
+	// in a ctest - could land between them (ctest host.NewtonOutputLine).
+	// (Not on Windows, whose C library buffers a line-buffered stream
+	// whole: its output would come later than it does.)
+	else
+	{
+		static char sLines[64 * 1024];
+		setvbuf(stdout, sLines, _IOLBF, sizeof(sLines));
+	}
+#endif
 #ifdef _WIN32
 	signal(SIGILL, HostCrashedSignal);
 	signal(SIGFPE, HostCrashedSignal);

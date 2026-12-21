@@ -9,6 +9,18 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-20: A long line of output written whole
+
+The Writing Collector's sample lines in newton.log (up to 10 KB) came out
+in pieces with other lines between them.  stdout, written to a file or a
+pipe, was buffered 4 KB at a time, and stderr's lines, in the same log on
+the reMarkable, landed between the pieces.  newton now line-buffers stdout
+with a 64 KB buffer (not on Windows, whose C library would buffer a
+line-buffered stream whole and delay the log).  ctest
+`host.NewtonOutputLine` (`demo/outputline.ns`) begins a 12 KB line, makes
+newton write to stderr, and ends the line: the message must come before
+it; with stdout unbuffered it lands inside it, which the test catches.
+
 ## 2026-12-20: The ink drawn at the size the user chose
 
 `SetInkerPenSize` (the pen size in Prefs, and at boot) only remembered the

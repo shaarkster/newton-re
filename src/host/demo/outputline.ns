@@ -1,0 +1,22 @@
+// A long line of output stays whole beside stderr (ctest host.NewtonOutputLine):
+// the Writing Collector's sample lines run to 10 KB, and with stdout and
+// stderr going to one log (the reMarkable's newton.log, a ctest's pipe) a
+// stdout buffer smaller than the line wrote it in pieces, a message on
+// stderr landing between them.  Here a 12 KB line is begun, newton writes
+// to stderr (the profile report refused a path), and the line is ended:
+// the message must come before the line, not inside it (host/newton.cpp
+// line-buffers stdout with room for such a line).
+//
+//   build/host/host/newton --display 320x480 --headless 60 \
+//       --script src/host/demo/outputline.ns
+
+outputPiece := "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";	// 100
+Write("outputline: ");
+for i := 1 to 120 do
+	Write(outputPiece);
+HostNSProfileStart();
+HostNSProfileReport("/outputline/no such directory/profile.txt");	// ([frames] ... cannot be written: on stderr)
+HostNSProfileStop();
+Print(" end");
+Print("outputline: done");
+HostQuit();

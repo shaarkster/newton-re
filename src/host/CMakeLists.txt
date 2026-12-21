@@ -1026,6 +1026,15 @@ set_tests_properties(host.NewtonLiveInk PROPERTIES TIMEOUT 150
                      PASS_REGULAR_EXPRESSION "liveink: done, 0 failed"
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain")
 
+# a long line of output whole beside stderr in one log (demo/outputline.ns;
+# newton.cpp's line buffer): the stderr message before the line, not in it
+if(NOT WIN32)
+    add_test(NAME host.NewtonOutputLine COMMAND newton --display 320x480 --headless 60 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/outputline.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(host.NewtonOutputLine PROPERTIES TIMEOUT 90
+                         PASS_REGULAR_EXPRESSION "cannot be written to /outputline/[^\n]*\noutputline: x+\" end\"\n\"outputline: done\""
+                         FAIL_REGULAR_EXPRESSION "x\\[frames\\]|waited in vain")
+endif()
+
 # printing to a printer on the network by IPP (print/host/HostIPP.h): a
 # note printed through the ROM's PostScript printer and through its HP PCL
 # driver to tools/print/ippprinter.py, which saves each job in the build
