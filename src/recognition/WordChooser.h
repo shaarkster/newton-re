@@ -45,6 +45,9 @@
 
 				With the recognisers' traces on ("Log handwriting"):
 				  chooser: 12345 ms: "son" -> "sun" after "the", 3 ms
+				and, when a second thought changes the page (TParagraphView::
+				CorrectWordBefore), with the word underlined:
+				  chooser: 12345 ms: "to" put right on the page: "too", underlined
 
 	DEVIATION: all of it.  No Newton headers: the host's side includes it.
 */

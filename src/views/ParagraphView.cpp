@@ -16,6 +16,7 @@
 #include "WordInfo.h"		// kWordInfoIsInk
 #include "CorrectInfo.h"
 #include "WordChooser.h"
+#include "RecogTrace.h"
 #include "WordList.h"
 #include "Learning.h"		// AddAutoAdd		// TWordList, the try string
 #include "Controller.h"		// AreStrokesAfterUnit
@@ -6658,6 +6659,8 @@ TParagraphView::CorrectWordBefore(long offset, const UniChar* word)
 		item = readings;
 	}
 	DoInsertItems(this, item, false, true, start, stop - start, false, RefVar(NILREF));
+	if (RecogTracing(kTraceRosetta))
+		fprintf(stderr, "chooser: %.0f ms: \"%s\" put right on the page: \"%s\", underlined\n", RecogTraceMs(), before, now);
 	// the changed word underlined with a broken line for a few seconds, so
 	// that the writer sees it was changed (drawn by PostDraw on the screen
 	// only: not in the text, never printed; Idle takes it away)
