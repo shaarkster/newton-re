@@ -32,11 +32,12 @@
 				guess without a letter in it - a number, a mark - stands.
 
 				With second thoughts on (an experiment, the Developer panel's
-				"Correct the word before") a word's dozen best are kept till
-				the next one is read, and the two are chosen together: "gavel"
-				before "us" is "gave" after all.  What is already on the page
-				is put right when the next word is put there (TParagraphView::
-				WordCommand), if it is still as it was written.
+				"Suggest for the word before") a word's dozen best are kept
+				till the next one is read, and the two are chosen together:
+				"gavel" before "us" is "gave" after all.  What is already on
+				the page is left as written but doubted (TParagraphView::
+				SuggestWordBefore): underlined with dots, the new choice first
+				among its readings for a double tap.
 
 				The counts are in english-words.bin (src/recognition/data, made
 				by tools/recognition/wordcounts.py); without it there is no
@@ -45,9 +46,9 @@
 
 				With the recognisers' traces on ("Log handwriting"):
 				  chooser: 12345 ms: "son" -> "sun" after "the", 3 ms
-				and, when a second thought changes the page (TParagraphView::
-				CorrectWordBefore), with the word underlined:
-				  chooser: 12345 ms: "to" put right on the page: "too", underlined
+				and, when a second thought doubts a word on the page
+				(TParagraphView::SuggestWordBefore):
+				  chooser: 12345 ms: "to" doubted on the page: "too" suggested, underlined
 
 	DEVIATION: all of it.  No Newton headers: the host's side includes it.
 */

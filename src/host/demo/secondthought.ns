@@ -1,14 +1,15 @@
-// "Correct the word before" (recognition/WordChooser.h, "Second thoughts"), on
-// the page: ctest host.NewtonSecondThought.
+// "Suggest for the word before" (recognition/WordChooser.h, "Second thoughts"),
+// on the page: ctest host.NewtonSecondThought.
 //
 //   build/host/host/newton --display 320x480 --headless 200 --script src/host/demo/secondthought.ns
 //
 // The chooser's thoughts are given to it (HostSecondThought): what it thinks
-// is test_WordChooser's.  Words written on one line: the one before is put right as the next one is
-// written, the caret and the words' readings staying right; one that was
-// changed meanwhile is left alone; Undo takes back the last word and what it put right.
-// A word put right is underlined with a broken line (dashes on the screen)
-// for three seconds, then the line is gone.
+// is test_WordChooser's.  Words written on one line: the one before is left as
+// it was written, but doubted - underlined with dots that stay - and the
+// chooser's word is put first among its other readings, ahead of its other
+// capitalisation, so that a double tap offers it first.  Text put in before
+// it moves the mark along; the word replaced (as a pick in the corrector
+// does) takes it away.
 //
 // Prints "secondthought: <step>: ok" or "FAILED", and "secondthought: done, N failed".
 
@@ -24,8 +25,8 @@ stCheck := func(what, ok)
     Print("secondthought: " & what & (if ok then ": ok" else ": FAILED"));
   end;
 
-// the dark runs along the underline's top row (dashes: several short ones)
-stDashes := func(area) begin
+// the dark runs along the underline's top row (dots: several short ones)
+stDots := func(area) begin
   local runs := 0, was := nil;
   for x := area.left to area.right - 1 do begin
     local dark := ScreenPixel(x, area.top) < 128;
@@ -48,31 +49,35 @@ call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin		// "Daniel" in ADB ke
   HostUseSecondThoughts(true);
   call stWrite with ("to", 30, "to", func(v) begin
     HostSecondThought("to", "ton", "not");
-    call stWrite with ("not", 90, "ton not", func(v) begin
+    call stWrite with ("not", 90, "to not", func(v) begin
+      call stCheck with ("the word before left as written", StrEqual(v.text, "to not"));
       local info := correctInfo:Find(v, 0);
-      call stCheck with ("its readings stay with it", info and StrEqual(info.words[0].word, "ton") and info.start = 0 and info.stop = 3);
-      info := correctInfo:Find(v, 4);
-      call stCheck with ("the next word's are its own", info and StrEqual(info.words[0].word, "not") and info.start = 4 and info.stop = 7);
-      // the changed word's underline: dashes along a row of its area, then gone
-      local area := HostChangedWord();
-      call stCheck with ("the changed word underlined", area and call stDashes with (area) > 2);
-      call waitFor with ("secondthought: the underline taken away", func() not HostChangedWord(), func() begin
-      call waitFor with ("secondthought: the underline gone from the screen", func() not area or call stDashes with (area) = 0, func() begin
-      call stCheck with ("the underline gone after a while", true);
-      // the writer has changed "not" since
-      HostSecondThought("no", "on", "to");
-      call stWrite with ("to", 170, "ton not to", func(v) begin
-        call stCheck with ("a changed word is left alone", true);
-        HostSecondThought("to", "too", "on");
-        call stWrite with ("on", 230, "ton not too on", func(v) begin
-          call tapAt with (180, 460);			// Undo
-          call waitFor with ("secondthought: undone", func() StrEqual(v.text, "ton not to"), func() begin
-            Print("secondthought: done, " & NumberStr(stFailures) & " failed");
-            HostQuit();
-          end, 30);
-        end);
+      call stCheck with ("the suggestion first after it", info and StrEqual(info.words[0].word, "to") and StrEqual(info.words[1].word, "ton"));
+      local shown := DeepClone(info);
+      shown:AddCapitalized();
+      call stCheck with ("and still first in the corrector", StrEqual(shown.words[0].word, "to") and StrEqual(shown.words[1].word, "ton")
+                         and StrEqual(shown.words[2].word, "To"));
+      info := correctInfo:Find(v, 3);
+      call stCheck with ("the next word's are its own", info and StrEqual(info.words[0].word, "not") and info.start = 3 and info.stop = 6);
+      local area;
+      call waitFor with ("secondthought: the doubtful word underlined", func() (area := HostDoubtfulWord()) and call stDots with (area) > 2, func() begin
+      call stCheck with ("the doubtful word underlined", true);
+      call stWrite with ("on", 170, "to not on", func(v) begin
+        local now := HostDoubtfulWord();
+        call stCheck with ("the underline stays", now and now.left = area.left and call stDots with (now) > 2);
+        // text put in before it: the mark moves with the word
+        v:HandleInsertItems({insertItems: "so ", insertOffset: 0, replaceChars: 0, addSpace: nil});
+        now := HostDoubtfulWord();
+        call stCheck with ("the mark moves with the word", StrEqual(v.text, "so to not on") and now and now.left > area.left);
+        // the word replaced, as the corrector's pick does it: the mark goes
+        v:HandleInsertItems({insertItems: "ton", insertOffset: 3, replaceChars: 2, addSpace: nil});
+        call stCheck with ("a word replaced is no longer doubted", StrEqual(v.text, "so ton not on") and not HostDoubtfulWord());
+        call waitFor with ("secondthought: the underline gone from the screen", func() call stDots with (now) = 0, func() begin
+          call stCheck with ("the underline gone from the screen", true);
+          Print("secondthought: done, " & NumberStr(stFailures) & " failed");
+          HostQuit();
+        end, 10);
       end);
-      end, 10);
       end, 10);
     end);
   end);

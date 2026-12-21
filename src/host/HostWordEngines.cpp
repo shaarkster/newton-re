@@ -12,7 +12,7 @@
 #include "WordReader.h"
 #include "RecogTrace.h"
 #include "HostInkReader.h"
-#include "ParagraphView.h"		// HostChangedWordArea
+#include "ParagraphView.h"		// HostDoubtfulWordArea
 #include <stdlib.h>
 #include <string.h>
 #ifdef __ANDROID__
@@ -144,7 +144,7 @@ FHostUseWordChooser(RefArg /*rcvr*/, RefArg on)
 	return NILREF;
 }
 
-// HostUseSecondThoughts(on): the next word may put the one before it right
+// HostUseSecondThoughts(on): the next word may make the one before it doubtful
 static Ref
 FHostUseSecondThoughts(RefArg /*rcvr*/, RefArg on)
 {
@@ -167,13 +167,13 @@ FHostSecondThought(RefArg /*rcvr*/, RefArg was, RefArg now, RefArg word)
 	return NILREF;
 }
 
-// HostChangedWord(): the underline of the word "Correct the word before" last
-// changed, {left, top, right, bottom} on the screen, while it is shown; else nil
+// HostDoubtfulWord(): the underline of the newest doubtful word ("Suggest for
+// the word before"), {left, top, right, bottom} on the screen; else nil
 static Ref
-FHostChangedWord(RefArg /*rcvr*/)
+FHostDoubtfulWord(RefArg /*rcvr*/)
 {
 	Rect area;
-	if (!HostChangedWordArea(&area))
+	if (!HostDoubtfulWordArea(&area))
 		return NILREF;
 	RefVar frame(AllocateFrame());
 	SetFrameSlot(frame, RefVar(Intern((char*) "left")), RefVar(MAKEINT(area.left)));
@@ -199,7 +199,7 @@ HostInstallWordEngines(void)
 		{ "HostUseWordChooser", (void*) FHostUseWordChooser, 1 },
 		{ "HostUseSecondThoughts", (void*) FHostUseSecondThoughts, 1 },
 		{ "HostSecondThought", (void*) FHostSecondThought, 3 },
-		{ "HostChangedWord", (void*) FHostChangedWord, 0 },
+		{ "HostDoubtfulWord", (void*) FHostDoubtfulWord, 0 },
 		{ "HostWordEngines", (void*) FHostWordEngines, 0 },
 	};
 	for (const auto& native : kNatives)

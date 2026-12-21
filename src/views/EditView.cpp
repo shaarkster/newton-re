@@ -2791,7 +2791,7 @@ TEditView::HandleWord(UniChar* text, ULong length, Rect& box, Rect& room,
 					if (RomBugFixed())
 					{
 						best = key;
-						if (taken && outOffset != nil)		// (CorrectWordBefore's)
+						if (taken && outOffset != nil)		// (SuggestWordBefore's)
 							*outOffset = RINT(RefVar(GetFrameSlot(spec, RSSYMinsertoffset)));
 					}
 				}
@@ -2892,12 +2892,12 @@ TEditView::HandleWordUnit(TUnitPublic* unit)
 	long offset = 0;
 	RefVar info;
 	TView* view = HandleWord(text, length, box, box, unit, info, &offset);
-	// HOST ONLY (WordChooser.h): the word before may be put right now
+	// HOST ONLY (WordChooser.h): the word before may be doubted now
 	if (view != nil && RomBugFixed() && UsingSecondThoughts())
 	{
 		TView* textView = ((TDataView*) view)->GetTextView();
 		if (textView != nil && textView->DerivedFrom(clParagraphView))
-			((TParagraphView*) textView)->CorrectWordBefore(offset, text);
+			((TParagraphView*) textView)->SuggestWordBefore(offset, text);
 	}
 	HUnlock(word);
 	DisposHandle(word);

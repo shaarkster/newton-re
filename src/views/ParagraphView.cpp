@@ -141,19 +141,26 @@ TParagraphView::Constructor(RefArg context, TView* parent)
 }
 
 
-// HOST ONLY: the word "Correct the word before" last changed
-// (CorrectWordBefore), underlined with a broken line for kChangedWordShownFor
-// ms: its view (compared, never followed: the destructor forgets it), where
-// it is and what it is, and the area the line was drawn in when it was put
-static struct
+// HOST ONLY: the words the chooser doubts (SuggestWordBefore, MarkDoubtfulWord),
+// each underlined with a dotted line until it is dealt with: its view
+// (compared, never followed: the destructor forgets its marks), where it is and
+// what it is.  The oldest goes when there is no room for another.
+struct DoubtfulWord
 {
 	const TParagraphView*	fView;
 	long					fStart, fLength;
 	UniChar					fText[74];
-	Rect					fArea;
-} gChangedWord;
-const ULong	kChangedWordShownFor = 3000;
-const long	kChangedWordIdle = 0x63776f72;		// ('cwor': the idler's own reason)
+};
+const long		kMostDoubtful = 16;
+static DoubtfulWord	gDoubtful[kMostDoubtful];
+static long		gDoubtfulCount = 0;
+
+static void
+ForgetDoubtful(long i)
+{
+	gDoubtfulCount--;
+	memmove(&gDoubtful[i], &gDoubtful[i + 1], (size_t) (gDoubtfulCount - i) * sizeof(DoubtfulWord));
+}
 
 
 // ROM 0x001805f4 __dt__14TParagraphViewFv
@@ -178,8 +185,9 @@ TParagraphView::~TParagraphView()
 	DestroyTextObjectCache(&fTextObjects, &fTextOptions);
 	DestroyLineInfoCache(&fLineCache);
 	RemoveCorrectionInfo(this);
-	if (gChangedWord.fView == this)		// HOST ONLY
-		gChangedWord.fView = nil;
+	for (long i = gDoubtfulCount - 1; i >= 0; i--)		// HOST ONLY
+		if (gDoubtful[i].fView == this)
+			ForgetDoubtful(i);
 	RefVar last(GetFrameSlot(RefVar(gVarFrame), RSSYMlasttextchanged));
 	if (EQRef(last, fContext))
 		SetFrameSlot(RefVar(gVarFrame), RSSYMlasttextchanged, RefVar(NILREF));
@@ -1560,7 +1568,7 @@ void
 TParagraphView::PostDraw(Rect& drawBounds)
 {
 	TView::PostDraw(drawBounds);
-	DrawChangedWord();					// HOST ONLY
+	DrawDoubtfulWords();				// HOST ONLY
 	Boolean pageDraws = false;
 	TView* hiliter = gRootView->fHiliter;
 	if (hiliter != nil)
@@ -2457,20 +2465,6 @@ TParagraphView::Idle(long reason)
 		{
 			HandleTap(fTapPoint);
 			fTapped = false;
-		}
-	}
-	else if (reason == kChangedWordIdle)
-	{
-		// HOST ONLY: the changed word's underline taken away
-		if (gChangedWord.fView == this)
-		{
-			Rect area = gChangedWord.fArea;
-			Rect now;
-			if (ChangedWordArea(&now))
-				UnionRect(&area, &now, &area);
-			gChangedWord.fView = nil;
-			if (!EmptyRect(&area))
-				Dirty(&area);
 		}
 	}
 	else if (reason == 1 && fInsertAreasChanged)
@@ -6210,6 +6204,7 @@ TParagraphView::HandleReplaceText(RefArg cmd)
 		gApplication->PostUndoCommand(undo);
 	AdjustStyles(offset, removed, inserted, styles, styleOffset);
 	AdjustHilites(offset, inserted - removed);
+	AdjustDoubtfulWords(offset, removed, inserted);		// HOST ONLY
 	// the machine's own list brought up to date with the change, and
 	// then whatever the command brought with it - an undo's saved
 	// words - moved to where they are going and put back on
@@ -6579,7 +6574,7 @@ TParagraphView::WordCommand(RefArg cmd)
 			{
 				TView* caret = gRootView->fCaretView;
 				if (UsingSecondThoughts() && caret != nil && caret->DerivedFrom(clParagraphView))
-					((TParagraphView*) caret)->CorrectWordBefore(RINT(RefVar(GetFrameSlot(spec, RSSYMinsertoffset))), text);
+					((TParagraphView*) caret)->SuggestWordBefore(RINT(RefVar(GetFrameSlot(spec, RSSYMinsertoffset))), text);
 				CommandSetResult(cmd, 1);
 				RestoreRemoteForCorrector(remote);
 				// ROM BUG (fixed): the word's handle is kept here too.  The
@@ -6601,7 +6596,7 @@ TParagraphView::WordCommand(RefArg cmd)
 			if (gAddWordInfo)
 				AddWordInfo(this, offset, offset + length, unit);
 			if (UsingSecondThoughts())
-				CorrectWordBefore(offset, text);
+				SuggestWordBefore(offset, text);
 			CommandSetResult(cmd, 1);
 			handled = true;
 		}
@@ -6617,10 +6612,13 @@ TParagraphView::WordCommand(RefArg cmd)
 
 // HOST ONLY (WordChooser.h): `word` has been written at `offset`.  When the
 // chooser has thought again about the word before it, and that is still there
-// as it was, it is put right the way the corrector does it: the readings stay
-// with it, and Undo takes it back with the word just written.
+// as it was written, the word stays as it is - a word that changes after it
+// is shown goes unnoticed - but is marked as doubtful, and what the chooser
+// now thinks it is put first among its other readings, so that a double tap
+// offers it first (FAddCapitalizedEntry keeps it there).  Only a word whose
+// readings are still kept: the suggestion is shown nowhere else.
 void
-TParagraphView::CorrectWordBefore(long offset, const UniChar* word)
+TParagraphView::SuggestWordBefore(long offset, const UniChar* word)
 {
 	RefVar text(Text());
 	const UniChar* chars = GetCString(text);
@@ -6647,63 +6645,103 @@ TParagraphView::CorrectWordBefore(long offset, const UniChar* word)
 	before[kMost - 1] = after[kMost - 1] = 0;
 	if (!TakeSecondThought(before, after, now, sizeof(now)))
 		return;
-	RefVar item(MakeString(now));
 	RefVar info(FindWordInfo(this, start));
+	RefVar words;
 	if (NOTNIL(info))
-	{
-		RefVar readings(DeepClone(info));
-		if (FindMatchingWord(readings, item) >= 0)
-			MoveWordFirst(readings, item);
-		else
-			InsertWordInterp(readings, RefVar(MakeWordInterp(item)), 0);
-		item = readings;
-	}
-	DoInsertItems(this, item, false, true, start, stop - start, false, RefVar(NILREF));
+		words = GetFrameSlotRef(info, RSSYMwords);
+	if (ISNIL(words) || Length(words) == 0)
+		return;
+	RefVar item(MakeString(now));
+	long at = FindMatchingWord(info, item);
+	if (at == 0)
+		return;
+	if (at > 1)
+		MoveArrayElement(words, at, 1);
+	else if (at < 0)
+		InsertWordInterp(info, RefVar(MakeWordInterp(item)), 1);
+	RefVar suggestion(MakeArray(2));
+	SetArraySlot(suggestion, 0, RefVar(MakeString(there)));
+	SetArraySlot(suggestion, 1, item);
+	SetFrameSlot(info, RefVar(Intern((char*) "hostSuggestion")), suggestion);
+	MarkDoubtfulWord(start, stop - start);
 	if (RecogTracing(kTraceRosetta))
-		fprintf(stderr, "chooser: %.0f ms: \"%s\" put right on the page: \"%s\", underlined\n", RecogTraceMs(), before, now);
-	// the changed word underlined with a broken line for a few seconds, so
-	// that the writer sees it was changed (drawn by PostDraw on the screen
-	// only: not in the text, never printed; Idle takes it away)
-	ConvertToUnicode(now, gChangedWord.fText, kMacRomanEncoding, kMost);
-	gChangedWord.fText[kMost] = 0;
-	gChangedWord.fView = this;
-	gChangedWord.fStart = start;
-	gChangedWord.fLength = (long) Ustrlen(gChangedWord.fText);
-	Rect area;
-	if (ChangedWordArea(&area))
-	{
-		gChangedWord.fArea = area;
-		Dirty(&area);
-	}
-	else
-		SetRect(&gChangedWord.fArea, 0, 0, 0, 0);
-	gRootView->AddIdler(this, kChangedWordShownFor, kChangedWordIdle);
+		fprintf(stderr, "chooser: %.0f ms: \"%s\" doubted on the page: \"%s\" suggested, underlined\n", RecogTraceMs(), before, now);
 }
 
 
-// HOST ONLY: the area of the changed word's underline (its characters'
-// boxes, the line drawn in their bottom rows) while it is still there as it
-// was put; otherwise (edited, undone, scrolled out of the lines) it is
-// forgotten.  ==> whether there is one.
-Boolean
-TParagraphView::ChangedWordArea(Rect* area)
+// HOST ONLY: the word at `start` marked as doubtful (drawn by PostDraw on the
+// screen only: not in the text, never printed).  The mark stays until the word
+// is edited or replaced (AdjustDoubtfulWords) or the view goes.
+void
+TParagraphView::MarkDoubtfulWord(long start, long length)
 {
-	if (gChangedWord.fView != this)
+	RefVar text(Text());
+	const UniChar* chars = GetCString(text);
+	if (start < 0 || length <= 0 || length > 72 || start + length > (long) Ustrlen(chars))
+		return;
+	for (long i = gDoubtfulCount - 1; i >= 0; i--)
+		if (gDoubtful[i].fView == this && gDoubtful[i].fStart == start)
+			ForgetDoubtful(i);
+	if (gDoubtfulCount == kMostDoubtful)
+		ForgetDoubtful(0);
+	DoubtfulWord* mark = &gDoubtful[gDoubtfulCount++];
+	mark->fView = this;
+	mark->fStart = start;
+	mark->fLength = length;
+	BlockMove(chars + start, mark->fText, length * (long) sizeof(UniChar));
+	mark->fText[length] = 0;
+	Rect area;
+	if (DoubtfulWordArea(gDoubtfulCount - 1, &area))
+		Dirty(&area);
+}
+
+
+// HOST ONLY: the text changed at `offset` (HandleReplaceText): the marks after
+// it move with it; one the change reaches into - an edit, a word picked from
+// its alternatives (even itself), an undo - is dealt with and goes.
+void
+TParagraphView::AdjustDoubtfulWords(long offset, long removed, long inserted)
+{
+	for (long i = gDoubtfulCount - 1; i >= 0; i--)
+	{
+		DoubtfulWord* mark = &gDoubtful[i];
+		if (mark->fView != this)
+			continue;
+		if (offset + removed <= mark->fStart)
+			mark->fStart += inserted - removed;
+		else if (offset < mark->fStart + mark->fLength)
+			ForgetDoubtful(i);
+	}
+}
+
+
+// HOST ONLY: the area of mark `i`'s underline (its characters' boxes, the
+// line drawn in their bottom rows) while the word is still there as it was,
+// on its own; otherwise (changed by a way AdjustDoubtfulWords does not see,
+// or joined to what was written beside it) the mark is forgotten.
+// ==> whether there is one to draw.
+Boolean
+TParagraphView::DoubtfulWordArea(long i, Rect* area)
+{
+	DoubtfulWord* mark = &gDoubtful[i];
+	if (mark->fView != this)
 		return false;
 	RefVar text(Text());
 	const UniChar* chars = GetCString(text);
-	const long start = gChangedWord.fStart, length = gChangedWord.fLength;
-	if (length <= 0 || start + length > (long) Ustrlen(chars)
-	 || memcmp(chars + start, gChangedWord.fText, (size_t) length * sizeof(UniChar)) != 0)
+	const long start = mark->fStart, stop = start + mark->fLength;
+	if (stop > (long) Ustrlen(chars)
+	 || memcmp(chars + start, mark->fText, (size_t) mark->fLength * sizeof(UniChar)) != 0
+	 || (start > 0 && !IsWhiteSpace(chars[start - 1]))
+	 || (chars[stop] != 0 && !IsWhiteSpace(chars[stop])))
 	{
-		gChangedWord.fView = nil;
+		ForgetDoubtful(i);
 		return false;
 	}
 	SetRect(area, 0, 0, 0, 0);
-	for (long i = start; i < start + length; i++)
+	for (long k = start; k < stop; k++)
 	{
 		Rect box;
-		OffsetToBounds(i, &box);
+		OffsetToBounds(k, &box);
 		if (box.bottom - box.top < 4)
 			continue;
 		Rect line;
@@ -6718,37 +6756,38 @@ TParagraphView::ChangedWordArea(Rect* area)
 
 
 Boolean
-HostChangedWordArea(Rect* area)
+HostDoubtfulWordArea(Rect* area)
 {
-	return gChangedWord.fView != nil && ((TParagraphView*) gChangedWord.fView)->ChangedWordArea(area);
+	for (long i = gDoubtfulCount - 1; i >= 0; i--)
+	{
+		TParagraphView* view = (TParagraphView*) gDoubtful[i].fView;
+		if (view->DoubtfulWordArea(i, area))
+			return true;
+	}
+	return false;
 }
 
 
-// HOST ONLY: the underline itself - a dash of three pixels and a gap of
-// two along each character's box, two pixels above its bottom.  Not when
-// printing.
+// HOST ONLY: the underlines themselves - dots of two by two pixels, four
+// apart, along the word's characters, in their bottom rows but one.  Not
+// when printing.
 void
-TParagraphView::DrawChangedWord(void)
+TParagraphView::DrawDoubtfulWords(void)
 {
-	if (gChangedWord.fView != this || Printing())
-		return;
-	Rect area;
-	if (!ChangedWordArea(&area))
+	if (Printing())
 		return;
 	PenNormal();
-	for (long i = gChangedWord.fStart; i < gChangedWord.fStart + gChangedWord.fLength; i++)
+	for (long i = gDoubtfulCount - 1; i >= 0; i--)
 	{
-		Rect box;
-		OffsetToBounds(i, &box);
-		if (box.bottom - box.top < 4)
+		Rect area;
+		if (!DoubtfulWordArea(i, &area))
 			continue;
-		for (long x = box.left; x < box.right; x++)
-			if ((x - area.left) % 5 < 3)
-			{
-				Rect dot;
-				SetRect(&dot, x, box.bottom - 3, x + 1, box.bottom - 2);
-				PaintRect(&dot);
-			}
+		for (long x = area.left; x + 2 <= area.right; x += 4)
+		{
+			Rect dot;
+			SetRect(&dot, x, area.top, x + 2, area.bottom);
+			PaintRect(&dot);
+		}
 	}
 }
 

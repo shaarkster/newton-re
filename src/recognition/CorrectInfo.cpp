@@ -1237,6 +1237,20 @@ Ref
 FAddCapitalizedEntry(RefArg rcvr)
 {
 	AddCapitalizedEntry(rcvr);
+	// HOST ONLY (TParagraphView::SuggestWordBefore): the word chooser's
+	// suggestion for a doubtful word stays first after the word itself,
+	// ahead of its other capitalisation - while the word is still the one
+	// it was made for
+	RefVar suggestion(GetFrameSlotRef(rcvr, RefVar(Intern((char*) "hostSuggestion"))));
+	RefVar words(GetFrameSlotRef(rcvr, RSSYMwords));
+	if (IsArray(suggestion) && Length(suggestion) == 2 && NOTNIL(words) && Length(words) > 1
+	 && Ustrcmp(GetCString(RefVar(GetFrameSlotRef(RefVar(GetArraySlotRef(words, 0)), RSSYMword))),
+				GetCString(RefVar(GetArraySlotRef(suggestion, 0)))) == 0)
+	{
+		long at = FindMatchingWord(rcvr, RefVar(GetArraySlotRef(suggestion, 1)));
+		if (at > 1)
+			MoveArrayElement(words, at, 1);
+	}
 	return NILREF;
 }
 

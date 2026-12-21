@@ -43,29 +43,40 @@ too (`ink-reader.md`, "Both readers together").
 
 ## Second thoughts
 
-With "Correct the word before" checked in the Developer panel (an experiment, off
+With "Suggest for the word before" checked in the Developer panel (an experiment, off
 at first; `hostSecondThoughts` in the user configuration) a word is also
-chosen by the one after it.  A word's dozen best readings are kept; when the
+judged by the one after it.  A word's dozen best readings are kept; when the
 next word is read, the two are chosen together, each reading of the first with the second's best after
 it (`Reconsider`).  "gavel" then "us" is "gave us".  Once is all: the word after that changes nothing
-in the first.  It is only ever changed to another word met in English: not to what is no
+in the first.  It is only ever another word met in English: not what is no
 word, a number, or the same word with other marks or capitals.
 
-The word before is on the page by then.  It is put right when the next word is
-written there (`TParagraphView::CorrectWordBefore`), through the insert
-the corrector uses, so that its other readings stay with it and Undo takes back
-the new word and the correction together.  Only when the word just before on the same paragraph is still what was
-written: one the writer has corrected, scrubbed or written elsewhere is left
-alone.  Numbers, drawings and passwords take no part.
+The word before is on the page by then, and it is **left as it was written**
+(`TParagraphView::SuggestWordBefore`).  Until 2026-12-21 it was changed there
+("Correct the word before"), but on the Move the owner noticed neither change,
+one of them wrong ("quietly" -> "quickly"), even with a broken underline shown
+for three seconds.  Now the chooser only suggests:
 
-A word put right is underlined with a broken line (dashes of three pixels,
-two apart, near the bottom of its characters) for three seconds, so the
-writer sees it changed: in the owner's first try on the Move nobody noticed
-either change.  It is drawn on the screen only (`TParagraphView::PostDraw`,
-not when printing; never in the text), forgotten at once if the word is
-edited or undone, and taken away by the paragraph's idler (its own reason,
-`'cwor'`).  `HostChangedWord()` answers where it is while it is shown
-(ctest `host.NewtonSecondThought`).
+- the suggestion is put first among the word's other readings (index 1 of its
+  word info, after the word itself), so that a double tap on the word shows it
+  first in the corrector's list; the word info's `hostSuggestion` slot,
+  `[word, suggestion]`, keeps it there after `AddCapitalized` would have put the
+  word's other capitalisation ahead of it (`FAddCapitalizedEntry`, host only);
+  one tap takes it, as any pick does;
+- the word is underlined with dots (two by two pixels, four apart, near the
+  bottom of its characters) that stay until it is dealt with: edited, replaced
+  by a pick (even of itself), undone, or its paragraph's view closed (leaving
+  the note).  Text changed before it moves the mark along
+  (`AdjustDoubtfulWords`, from `HandleReplaceText`).  It is drawn on the screen
+  only (`PostDraw`, not when printing; never in the text).  Up to 16 marks at
+  once; `MarkDoubtfulWord` is for other checks to use too ("Check Handwriting
+  Context").
+
+Only when the word just before on the same paragraph is still what was
+written, and its readings are still kept: one the writer has corrected,
+scrubbed or written elsewhere is left alone.  Numbers, drawings and passwords
+take no part.  `HostDoubtfulWord()` answers where the newest mark is (ctest
+`host.NewtonSecondThought`).
 
 It needs "Choose words that fit" (or "Rosetta + Ink").
 

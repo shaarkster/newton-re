@@ -9,6 +9,20 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-21: Suggest, don't change
+
+"Correct the word before" changed a word after it was shown, and on the Move
+the owner noticed neither change, one of them wrong ("she quietly packed" became
+"quickly"); the three-second broken underline was not seen on the e-paper.
+Now the word stays as written; the chooser's word is put first among its other
+readings (and kept ahead of the other capitalisation the corrector adds), and
+the word is underlined with dots that stay until it is edited, replaced, undone
+or its view goes; edits before it move the mark.  The Developer checkbox is
+"Suggest for the word before".  `TParagraphView::SuggestWordBefore`,
+`MarkDoubtfulWord`, `AdjustDoubtfulWords`; `HostDoubtfulWord()`; ctest
+`host.NewtonSecondThought` rewritten.  `docs/recognition/word-chooser.md`,
+"Second thoughts".
+
 ## 2026-12-21: A tap on the button bar's arrow scrolls once
 
 On the reMarkable Move a tap on the button bar's down arrow sometimes sent
