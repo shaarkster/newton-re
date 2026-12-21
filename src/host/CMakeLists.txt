@@ -3329,7 +3329,7 @@ if(Python3_FOUND)
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/hwcollect.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(host.NewtonHWCollect PROPERTIES TIMEOUT 90 FIXTURES_REQUIRED host_hwcollect_pkg
-                         PASS_REGULAR_EXPRESSION "hwcollect: sample[|][0-9]+[|]0[|]right[|]print[|]pen[|]CC BY 4.0[|][^|]+[|][0-9]+,[0-9]+.*hwcollect: done, 0 failed.*hwcollect: the mail matches the log.*hwcollect: the note matches the log"
+                         PASS_REGULAR_EXPRESSION "hwcollect: sample[|][0-9]+[|]0[|]right[|]print[|]pen[|]CC BY 4.0[|][^|]+[|][0-9]+,[0-9]+[^|]*[|][0-9]+,[0-9]+.*hwcollect: done, 0 failed.*hwcollect: the mail matches the log.*hwcollect: every stroke has its times.*hwcollect: the note matches the log"
                          FAIL_REGULAR_EXPRESSION "FAILED|waited in vain")
     set_tests_properties(host.NewtonHWCollect PROPERTIES FIXTURES_SETUP host_hwcollect_store)
     # the soup copied off by the desktop (dock.py --soup) from the store the

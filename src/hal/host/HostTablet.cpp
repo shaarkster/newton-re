@@ -307,7 +307,11 @@ HostTabletInkerIdle(void)
 	// anything tracking it had looked)
 	if (record.sample != kTabletNoSample)
 	{
-		TBCInsertTabletSample(record.sample, record.time);
+		// (a pen-down or pen-up with no time of its own has the time it is fed
+		// at, as the panel's driver gives its - so a paced stroke lasts as
+		// long as it took, and starts when it did)
+		Boolean edge = record.sample == kTabletPenDown || record.sample == kTabletPenUp;
+		TBCInsertTabletSample(record.sample, edge && record.time == 0 ? GetTicks() : record.time);
 		HostTabletRecord pt;
 		if (record.sample == kTabletPenDown && Dequeue(&pt))
 			TBCInsertTabletSample(pt.sample, pt.time);

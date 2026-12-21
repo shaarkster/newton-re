@@ -8,7 +8,8 @@ Purpose
     mail text the demo printed (the routing format's TextScript) must
     give the same sample - the NewtonScript encoder and fromlog.py's
     reader agree - and the mail's sample has its times, device (a
-    newton-re build) and word bounds.
+    newton-re build), and every stroke its own pen-down and
+    pen-up, in the order the demo writes them.
 Inputs
     The newton command line.
 Output
@@ -21,6 +22,17 @@ Invocation
 import os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fromlog
+
+
+def timed(sample):
+    """Whether every stroke has its times: down before up, up before the next
+    down (the demo writes its strokes in order), within the ink's."""
+    times = sample.get("strokeTimes") or []
+    if len(times) != len(sample["strokes"]) or None in times:
+        return False
+    flat = [t for pair in times for t in pair]
+    return flat == sorted(flat) and flat[0] >= 0 and flat[-1] > flat[0] \
+        and flat[-1] <= sample["endTime"] - sample["startTime"]
 
 
 def main(argv):
@@ -39,15 +51,20 @@ def main(argv):
     same = (len(logged) == 1 and len(mail) == 1
             and all(mail[0].get(k) == v for k, v in logged[0].items()))
     extra = same and isinstance(mail[0].get("device"), dict) and mail[0]["device"].get("newtonre") == 1 \
-        and mail[0].get("bounds") and all(isinstance(mail[0].get(k), int) for k in ("made", "startTime", "endTime"))
+        and all(isinstance(mail[0].get(k), int) for k in ("made", "startTime", "endTime"))
     if same and extra:
         print("hwcollect: the mail matches the log")
     else:
         print("hwcollect: the mail check FAILED: %d logged, %d mailed%s" % (
             len(logged), len(mailed), ", they differ" if not same and logged and mailed
-            else ", the time, device or bounds missing" if logged and mailed else ""))
+            else ", the time or device missing" if logged and mailed else ""))
+    if same and timed(mail[0]):
+        print("hwcollect: every stroke has its times")
+    else:
+        print("hwcollect: the stroke times check FAILED: %s" % (mail[0].get("strokeTimes") if mail else "no mail"))
     if same and len(note) == 1 and note[0]["strokes"] == logged[0]["strokes"] \
-            and note[0].get("device") == mail[0].get("device") and note[0].get("bounds") == mail[0].get("bounds"):
+            and note[0].get("device") == mail[0].get("device") \
+            and note[0].get("strokeTimes") == mail[0].get("strokeTimes"):
         print("hwcollect: the note matches the log")
     else:
         print("hwcollect: the note check FAILED: %d notes' samples" % len(note))

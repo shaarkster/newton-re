@@ -14,8 +14,8 @@ A NewtonOS 2.x application as the built-in ones are: `protoApp`'s framed
 base, its title at the top and its status bar at the bottom (the clock and
 the close box), with three pages between them.
 
-1. **Consent:** what the writing is for, what is kept (the ink, the
-   sentence, the kind of device and the three choices below - no name),
+1. **Consent:** what the writing is for, what is kept (the ink,
+   the time of each stroke, the sentence, the kind of device and the three choices below - no name),
    and the licence: the writing is shared with everyone under **CC BY
    4.0** (Creative Commons Attribution), the credit being "the newton-re
    handwriting collection's contributors" - no names.  (The owner's
@@ -74,8 +74,9 @@ entry a sample:
 | `kind` | `'sample` (one entry `'settings` holds the writer's choices) |
 | `prompt` | the sentence |
 | `strokes` | the strokes, each a `'stroke` binary: four bytes a point, v then h, in eighths of a pixel, big-endian (`docs/recognition/README.md`, "Stroke bundles") |
-| `bounds` | each piece of ink's bounds, as the recognition system handed it over |
-| `startTime`, `endTime` | the ink's, in ticks; `made`, the entry's, in minutes (`Time()`) |
+| `strokeTimes` | one a stroke: `[down, up]`, when the pen went down and came up, in ticks after `startTime`; nil for a stroke whose times are not known (samples from 2026-12-19 on, `version` 2) |
+| `bounds` | only in the samples before that: each word's bounds, as the recognition system handed its ink over |
+| `startTime`, `endTime` | the ink's, in ticks (sixtieths of a second); `made`, the entry's, in minutes (`Time()`) |
 | `writer` | a random twelve-digit number made once per device, to tell one writer's samples from another's - not who they are |
 | `n` | the sample's number for this writer (0, 1, ...; samples kept before it was added have none: `made` stands in) |
 | `sent` | when it was mailed (the mail format's `TextScript`), so the next mail takes the ones not yet sent |
@@ -86,18 +87,26 @@ entry a sample:
 
 How the ink is had: the writing area is a plain view that allows strokes
 and reads nothing (`viewFlags` visible, clickable, strokes allowed), so the
-recognition system hands each word's ink back to it as a stroke bundle
-(`viewRawInkScript`) half a second after the last stroke, and the view
-draws what it has kept.
+recognition system hands it each stroke as the pen comes up
+(`viewStrokeScript`); the view takes the stroke at its full precision
+(`ExpandUnit`), its times (`GetUnitDownTime`, `GetUnitUpTime`), and draws
+what it has kept.  It must answer true.  A stroke it left to the system
+would become ink, and after ink the system passes over every stroke, and
+every click, begun within half a second of the one before
+(`HandleUnitList`, ROM 0x0019d72c: a tap just after writing is taken for
+writing), so that only the first stroke of a word would come.  Ink that
+comes back as a word's stroke bundle all the same (`viewRawInkScript`) is
+kept too, its strokes' times nil unless it is of one stroke.
 
 **On a newton-re build** each sample is also printed into the log as one
-line (`hwcollect: sample|writer|n|hand|style|input|licence|sentence|x,y x,y;...`,
-the points in eighths of a pixel), which `fromlog.py` reads:
+line (`hwcollect: sample|writer|n|hand|style|input|licence|sentence|times|x,y x,y;...`,
+the times each stroke's `down,up` or `-`, the points in eighths of a pixel), which `fromlog.py` reads:
 
     python3 tools/hwcollect/fromlog.py newton.log [more.log ...] -o samples.jsonl
 
 (one JSON object a line: `writer`, `n`, `hand`, `style`, `input`,
-`licence`, `text`, `strokes` as `[[x, y], ...]` per stroke, `source`).
+`licence`, `text`, `strokes` as `[[x, y], ...]` per stroke, `strokeTimes`
+as `[down, up]` or null per stroke, `source`).
 
 ## The same writer on two Newtons
 
@@ -157,19 +166,21 @@ never put together right.  `fromlog.py` rejoins what it can; the soup
   `InstallScript`), gives the transport text as it sends (`TextScript`,
   which also marks them `sent`):
 
-      hwcollect-mail 2
+      hwcollect-mail 3
       (two lines saying what it is)
       @ WRITER|N|HAND|STYLE|INPUT|LICENCE
       t PROMPT
       m MADE START END     the entry's time (minutes), the ink's start and end (ticks)
       d MANUFACTURER|MACHINETYPE|ROMVERSION|ROMSTAGE|WIDTH|HEIGHT|RESX|RESY|NEWTONRE
-      b L,T,R,B ...        each word's bounds (as many "b" lines as needed)
+      b L,T,R,B ...        each word's bounds (samples before 2026-12-19)
+      p DOWN,UP - ...      each stroke's times, ticks after START ("-": not known;
+                           as many "p" lines as needed)
       s X,Y DDDD...        a stroke: its first point, then each point's
       + DDDD...            difference from the one before, x then y
       end
 
   (Version 1, before 2026-12-18's afternoon, had no `m`, `d` or `b`
-  lines; `fromlog.py` reads both.)  So everything the soup entry holds
+  lines, version 2 no `p`; `fromlog.py` reads them all.)  So everything the soup entry holds
   goes, but the entry's soup bookkeeping.
 
   A difference d is z = 2d (d >= 0) or -2d-1, written as the character
@@ -235,10 +246,10 @@ never made at all, so the three pages are made visible and two hidden.
   `host.NewtonHWCollect.pkg` builds the package with this build's
   newtonscript; run by `demo_check.py`): installed, opened from the Extras
   drawer, agreed to, the "i" button's About opened and closed, "to to"
-  written, Next - one sample in the soup and its log line; the Action
+  and a dot written at a real pen's pace (`PacePen`), Next - one sample in the soup and its log line; the Action
   button's picker offering Beam and Mail; the mail's text printed, which
   `demo_check.py` reads back with `fromlog.py` and finds the same sample as
-  the log line, with its times, device and word bounds (the NewtonScript
+  the log line, with its times and device, every stroke's own times in order (the NewtonScript
   encoder and the Python reader agree), the sample then marked sent; a
   beamed item put away twice, its sample added once; Copy to Notepad picked
   from the Action button, the note's text printed and found to hold the

@@ -89,6 +89,20 @@ against the pretend module only, not yet on a telephone.
   next word named it as the word before.
 - ctest `host.NewtonBothReaders`.
 
+## 2026-12-19: Each stroke's times in the Writing Collector
+
+- A sample has `strokeTimes`, when the pen went down and came up for
+  each stroke; before, only the first and last of the whole were kept.
+  They are in the soup, the mail and note text (version 3, "p" lines) and
+  the log line, and `fromlog.py` gives them and still reads the older ones.
+- The writing area now takes each stroke itself (`viewStrokeScript`
+  answering true, `ExpandUnit` for the ink).  A view that only looks at
+  the strokes and leaves them to become ink is sent the first of each word
+  alone: after ink, `HandleUnitList` drops the command of any unit begun
+  within half a second of the stroke before.
+- A paced test pen (`PacePen`) gives its strokes the time they are fed
+  at; they all had the time 0, so a paced stroke took no time.
+
 ## 2026-12-19: The Android application's files
 
 - An update of the application could go on booting from the old object

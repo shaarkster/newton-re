@@ -19,7 +19,7 @@ SPLIT = ('"hwcollect: sample|1|0|right|print|pen|CC BY 4.0|Split.|8,16 24,\n'
 
 def encode(samples):
     """app.ns's hcFormat:Encode, in Python (for the tests)."""
-    lines = ["hwcollect-mail 2", "Handwriting samples ...", "under CC BY 4.0. ..."]
+    lines = ["hwcollect-mail 3", "Handwriting samples ...", "under CC BY 4.0. ..."]
     def delta(d):
         z = 2 * d if d >= 0 else -2 * d - 1
         if z < 64:
@@ -38,6 +38,13 @@ def encode(samples):
                 lines.append(line)
                 line = "b"
             line += " %d,%d,%d,%d" % tuple(r)
+        lines.append(line)
+        line = "p"
+        for t in s["strokeTimes"]:
+            if len(line) >= 56:
+                lines.append(line)
+                line = "p"
+            line += " %d,%d" % tuple(t) if t else " -"
         lines.append(line)
         for st in s["strokes"]:
             line = "s %d,%d " % tuple(st[0])
@@ -59,7 +66,8 @@ SAMPLE = {"writer": "123456123456", "n": 7, "hand": "right", "style": "print", "
                      "newtonre": None},
           "bounds": [[10 * i, 20, 10 * i + 40, 60] for i in range(9)],
           "strokes": [[[800, 1600], [800, 1600], [831, 1569], [1000, 1569], [5000, 2]] + [[5000 + 3 * i, 2 + i] for i in range(80)],
-                      [[8, 8]]]}
+                      [[8, 8]]],
+          "strokeTimes": [[0, 41], None]}
 
 
 class FromLog(unittest.TestCase):
@@ -70,7 +78,7 @@ class FromLog(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertEqual(got[0]["strokes"], SAMPLE["strokes"])
         self.assertEqual((got[0]["text"], got[0]["n"], got[0]["writer"]), (SAMPLE["text"], 7, SAMPLE["writer"]))
-        for k in ("made", "startTime", "endTime", "device", "bounds"):
+        for k in ("made", "startTime", "endTime", "device", "bounds", "strokeTimes"):
             self.assertEqual(got[0][k], SAMPLE[k], k)
 
     def test_note(self):
@@ -83,11 +91,31 @@ class FromLog(unittest.TestCase):
         self.assertEqual(got[0]["bounds"], SAMPLE["bounds"])
 
     def test_version1(self):
-        text = encode([SAMPLE]).replace("hwcollect-mail 2", "hwcollect-mail 1")
-        text = "\r".join(l for l in text.split("\r") if not l[:2] in ("m ", "d ", "b ") and l != "b")
+        text = encode([SAMPLE]).replace("hwcollect-mail 3", "hwcollect-mail 1")
+        text = "\r".join(l for l in text.split("\r") if not l[:2] in ("m ", "d ", "b ", "p ") and l != "b")
         got = list(fromlog.all_samples(text))
         self.assertEqual(got[0]["strokes"], SAMPLE["strokes"])
         self.assertNotIn("device", got[0])
+
+    def test_version2(self):
+        """No stroke times before version 3."""
+        text = encode([SAMPLE]).replace("hwcollect-mail 3", "hwcollect-mail 2")
+        got = list(fromlog.all_samples("\r".join(l for l in text.split("\r") if l[:2] != "p ")))
+        self.assertEqual(got[0]["bounds"], SAMPLE["bounds"])
+        self.assertNotIn("strokeTimes", got[0])
+
+    def test_many_times(self):
+        times = [[40 * i, 40 * i + 25] if i % 7 else None for i in range(90)]
+        s = dict(SAMPLE, strokes=[[[8 * i, 8]] for i in range(90)], strokeTimes=times)
+        text = encode([s])
+        self.assertTrue(all(len(l) < 76 for l in text.split("\r")))
+        self.assertEqual(list(fromlog.all_samples(text))[0]["strokeTimes"], times)
+
+    def test_line_times(self):
+        line = LOG.splitlines()[1].replace("world.|", "world.|0,12 -|")
+        s = list(fromlog.samples(line))[0]
+        self.assertEqual(s["strokeTimes"], [[0, 12], None])
+        self.assertEqual(s["strokes"], [[[8, 16], [24, 32]], [[40, 48]]])
 
     def test_mail_file(self):
         import email.message

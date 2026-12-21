@@ -90,10 +90,15 @@ wtSteps := [
 	end,
 	func(done) begin
 		local box := GetRoot().(hcSym).writePage.inkView:GlobalBox();
+		// (a sample a tick, as a real pen's: each stroke has its own times)
+		PacePen(true);
 		call penWriteWord with ("to", box.left + 20, box.top + 60);
 		call penWriteWord with ("to", box.left + 90, box.top + 60);
-		IdleStrokes();
-		call waitFor with ("hwcollect: the ink came back", func() Length(GetRoot().(hcSym).strokes) >= 6, done, 30);
+		// a dot, as an "i" has: a short stroke is kept as any other
+		call penStroke with ([box.left + 160, box.top + 40, box.left + 161, box.top + 41]);
+		PacePen(nil);
+		// (no IdleStrokes: it would feed the whole queue at once)
+		call waitFor with ("hwcollect: the ink came back", func() Length(GetRoot().(hcSym).strokes) >= 7, done, 30);
 	end,
 	call shotStep with ("hwcollect-3"),
 	func(done) begin

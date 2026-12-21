@@ -4,13 +4,14 @@
 Purpose
     On a newton-re build (the desktop, the reMarkable, the Boox, ...) the
     package prints each sample it keeps as one line of the log:
-        "hwcollect: sample|WRITER|N|HAND|STYLE|INPUT|LICENCE|PROMPT|x,y x,y ...;x,y ..."
-    (Print's quotes around it; the points in eighths of a pixel, the
-    strokes separated by ";").  On any Newton the samples can be mailed
+        "hwcollect: sample|WRITER|N|HAND|STYLE|INPUT|LICENCE|PROMPT|TIMES|x,y x,y ...;x,y ..."
+    (Print's quotes around it; TIMES each stroke's "down,up", or "-"; the
+    points in eighths of a pixel, the strokes separated by ";"; before
+    2026-12-19 there were no TIMES).  On any Newton the samples can be mailed
     from the Action button, or copied into the Notepad and exported from
     there, as text (app.ns's hcFormat says how it is written: "hwcollect-mail
-    2", then "@", "t", "m", "d", "b", "s" and "+" lines; version 1 had no
-    "m", "d" or "b").  This
+    3", then "@", "t", "m", "d", "b", "p", "s" and "+" lines; version 2 had
+    no "p", version 1 no "m", "d" or "b" either).  This
     turns either into JSON, one sample a line, which training scripts read.
     The soup itself, copied off a Newton by tools/dock/dock.py --soup
     HWCollect:newtonre -o FILE (an NSOF array of the entries; each
@@ -23,7 +24,9 @@ Inputs
 Output
     JSON lines on stdout or -o: {"writer", "n", "hand", "style", "input",
     "licence", "text", "strokes": [[[x, y], ...], ...] (eighths of a pixel),
-    "source": the log's file name}; from a mail, a note or a soup also
+    "source": the log's file name}, and "strokeTimes": [[down, up] or null,
+    ...], one a stroke, in ticks (a sixtieth of a second) after startTime,
+    when the sample has them; from a mail, a note or a soup also
     "made" (minutes), "startTime", "endTime" (ticks), "device" {manufacturer,
     machineType, ROMversion, ROMstage, screenWidth, screenHeight,
     screenResolutionX, screenResolutionY, newtonre} and "bounds" (each
@@ -38,7 +41,7 @@ import nsof  # noqa: E402
 from nsof import Symbol  # noqa: E402
 
 LINE = re.compile(r'"?hwcollect: sample\|([^"\n]*)"?')
-MORE = re.compile(r'^[0-9,; ]*"?$')			# (the rest of a sample's points)
+MORE = re.compile(r'^[-0-9,;| ]*"?$')		# (the rest of a sample's times and points)
 
 
 def joined(text):
@@ -79,16 +82,25 @@ def joined(text):
 def samples(text):
     for m in LINE.finditer(joined(text)):
         f = m.group(1).split("|")
-        if len(f) != 8:
+        if len(f) not in (8, 9):
             continue
-        writer, n, hand, style, kind, licence, prompt, ink = f
+        writer, n, hand, style, kind, licence, prompt = f[:7]
+        ink = f[-1]
         strokes = []
         for s in ink.split(";"):
             pts = [[int(v) for v in p.split(",")] for p in s.split() if "," in p]
             if pts:
                 strokes.append(pts)
-        yield {"writer": writer, "n": int(n), "hand": hand, "style": style, "input": kind,
-               "licence": licence, "text": prompt, "strokes": strokes}
+        s = {"writer": writer, "n": int(n), "hand": hand, "style": style, "input": kind,
+             "licence": licence, "text": prompt, "strokes": strokes}
+        if len(f) == 9:
+            s["strokeTimes"] = _times(f[7])
+        yield s
+
+
+def _times(text):
+    """Each stroke's "down,up" (ticks after the ink's start), or None for "-"."""
+    return [[int(v) for v in t.split(",")] if "," in t else None for t in text.split()]
 
 
 DEVICE = ("manufacturer", "machineType", "ROMversion", "ROMstage", "screenWidth", "screenHeight",
@@ -151,14 +163,14 @@ def mail_texts(raw):
 
 def mail_samples(text):
     """The samples of the mail format: "@", "t", "s", "+" lines after a
-    "hwcollect-mail 1" line (Print's quotes around a line, in a log, and a
+    "hwcollect-mail N" line (Print's quotes around a line, in a log, and a
     mail reader's "> ", are let be)."""
     sample, stroke, inside = None, None, False
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         line = line.strip().strip('"')
         while line.startswith(">"):
             line = line[1:].lstrip()
-        if re.match(r"hwcollect-mail [12]\b", line):
+        if re.match(r"hwcollect-mail [123]\b", line):
             inside = True
             continue
         if not inside:
@@ -189,6 +201,8 @@ def mail_samples(text):
         elif line.startswith("b ") or line == "b":
             sample.setdefault("bounds", []).extend(
                 [_value(v) for v in r.split(",")] for r in line[2:].split() if r.count(",") == 3)
+        elif line.startswith("p ") or line == "p":
+            sample.setdefault("strokeTimes", []).extend(_times(line[2:]))
         elif line.startswith("s "):
             first, _, rest = line[2:].partition(" ")
             x, y = (int(v) for v in first.split(","))
@@ -225,6 +239,8 @@ def soup_samples(entries):
              "hand": get(e, "hand"), "style": get(e, "style"), "input": get(e, "input"),
              "licence": get(e, "licence"), "text": get(e, "prompt"), "strokes": strokes,
              "made": get(e, "made"), "startTime": get(e, "startTime"), "endTime": get(e, "endTime")}
+        if isinstance(get(e, "strokeTimes"), list):
+            s["strokeTimes"] = get(e, "strokeTimes")
         d = get(e, "device")
         if isinstance(d, dict):
             s["device"] = {k: (1 if d.get(Symbol(k)) is True else d.get(Symbol(k))) for k in DEVICE}
