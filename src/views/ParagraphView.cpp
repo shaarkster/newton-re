@@ -140,6 +140,21 @@ TParagraphView::Constructor(RefArg context, TView* parent)
 }
 
 
+// HOST ONLY: the word "Correct the word before" last changed
+// (CorrectWordBefore), underlined with a broken line for kChangedWordShownFor
+// ms: its view (compared, never followed: the destructor forgets it), where
+// it is and what it is, and the area the line was drawn in when it was put
+static struct
+{
+	const TParagraphView*	fView;
+	long					fStart, fLength;
+	UniChar					fText[74];
+	Rect					fArea;
+} gChangedWord;
+const ULong	kChangedWordShownFor = 3000;
+const long	kChangedWordIdle = 0x63776f72;		// ('cwor': the idler's own reason)
+
+
 // ROM 0x001805f4 __dt__14TParagraphViewFv
 // The insert areas go, then the caches (the hilites, style records,
 // text objects and lines), the correction info kept for the view, and
@@ -162,6 +177,8 @@ TParagraphView::~TParagraphView()
 	DestroyTextObjectCache(&fTextObjects, &fTextOptions);
 	DestroyLineInfoCache(&fLineCache);
 	RemoveCorrectionInfo(this);
+	if (gChangedWord.fView == this)		// HOST ONLY
+		gChangedWord.fView = nil;
 	RefVar last(GetFrameSlot(RefVar(gVarFrame), RSSYMlasttextchanged));
 	if (EQRef(last, fContext))
 		SetFrameSlot(RefVar(gVarFrame), RSSYMlasttextchanged, RefVar(NILREF));
@@ -1542,6 +1559,7 @@ void
 TParagraphView::PostDraw(Rect& drawBounds)
 {
 	TView::PostDraw(drawBounds);
+	DrawChangedWord();					// HOST ONLY
 	Boolean pageDraws = false;
 	TView* hiliter = gRootView->fHiliter;
 	if (hiliter != nil)
@@ -2438,6 +2456,20 @@ TParagraphView::Idle(long reason)
 		{
 			HandleTap(fTapPoint);
 			fTapped = false;
+		}
+	}
+	else if (reason == kChangedWordIdle)
+	{
+		// HOST ONLY: the changed word's underline taken away
+		if (gChangedWord.fView == this)
+		{
+			Rect area = gChangedWord.fArea;
+			Rect now;
+			if (ChangedWordArea(&now))
+				UnionRect(&area, &now, &area);
+			gChangedWord.fView = nil;
+			if (!EmptyRect(&area))
+				Dirty(&area);
 		}
 	}
 	else if (reason == 1 && fInsertAreasChanged)
@@ -6626,6 +6658,95 @@ TParagraphView::CorrectWordBefore(long offset, const UniChar* word)
 		item = readings;
 	}
 	DoInsertItems(this, item, false, true, start, stop - start, false, RefVar(NILREF));
+	// the changed word underlined with a broken line for a few seconds, so
+	// that the writer sees it was changed (drawn by PostDraw on the screen
+	// only: not in the text, never printed; Idle takes it away)
+	ConvertToUnicode(now, gChangedWord.fText, kMacRomanEncoding, kMost);
+	gChangedWord.fText[kMost] = 0;
+	gChangedWord.fView = this;
+	gChangedWord.fStart = start;
+	gChangedWord.fLength = (long) Ustrlen(gChangedWord.fText);
+	Rect area;
+	if (ChangedWordArea(&area))
+	{
+		gChangedWord.fArea = area;
+		Dirty(&area);
+	}
+	else
+		SetRect(&gChangedWord.fArea, 0, 0, 0, 0);
+	gRootView->AddIdler(this, kChangedWordShownFor, kChangedWordIdle);
+}
+
+
+// HOST ONLY: the area of the changed word's underline (its characters'
+// boxes, the line drawn in their bottom rows) while it is still there as it
+// was put; otherwise (edited, undone, scrolled out of the lines) it is
+// forgotten.  ==> whether there is one.
+Boolean
+TParagraphView::ChangedWordArea(Rect* area)
+{
+	if (gChangedWord.fView != this)
+		return false;
+	RefVar text(Text());
+	const UniChar* chars = GetCString(text);
+	const long start = gChangedWord.fStart, length = gChangedWord.fLength;
+	if (length <= 0 || start + length > (long) Ustrlen(chars)
+	 || memcmp(chars + start, gChangedWord.fText, (size_t) length * sizeof(UniChar)) != 0)
+	{
+		gChangedWord.fView = nil;
+		return false;
+	}
+	SetRect(area, 0, 0, 0, 0);
+	for (long i = start; i < start + length; i++)
+	{
+		Rect box;
+		OffsetToBounds(i, &box);
+		if (box.bottom - box.top < 4)
+			continue;
+		Rect line;
+		SetRect(&line, box.left, box.bottom - 3, box.right, box.bottom - 1);
+		if (EmptyRect(area))
+			*area = line;
+		else
+			UnionRect(area, &line, area);
+	}
+	return !EmptyRect(area);
+}
+
+
+Boolean
+HostChangedWordArea(Rect* area)
+{
+	return gChangedWord.fView != nil && ((TParagraphView*) gChangedWord.fView)->ChangedWordArea(area);
+}
+
+
+// HOST ONLY: the underline itself - a dash of three pixels and a gap of
+// two along each character's box, two pixels above its bottom.  Not when
+// printing.
+void
+TParagraphView::DrawChangedWord(void)
+{
+	if (gChangedWord.fView != this || Printing())
+		return;
+	Rect area;
+	if (!ChangedWordArea(&area))
+		return;
+	PenNormal();
+	for (long i = gChangedWord.fStart; i < gChangedWord.fStart + gChangedWord.fLength; i++)
+	{
+		Rect box;
+		OffsetToBounds(i, &box);
+		if (box.bottom - box.top < 4)
+			continue;
+		for (long x = box.left; x < box.right; x++)
+			if ((x - area.left) % 5 < 3)
+			{
+				Rect dot;
+				SetRect(&dot, x, box.bottom - 3, x + 1, box.bottom - 2);
+				PaintRect(&dot);
+			}
+	}
 }
 
 

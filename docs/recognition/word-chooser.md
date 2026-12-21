@@ -58,6 +58,15 @@ the new word and the correction together.  Only when the word just before on the
 written: one the writer has corrected, scrubbed or written elsewhere is left
 alone.  Numbers, drawings and passwords take no part.
 
+A word put right is underlined with a broken line (dashes of three pixels,
+two apart, near the bottom of its characters) for three seconds, so the
+writer sees it changed: in the owner's first try on the Move nobody noticed
+either change.  It is drawn on the screen only (`TParagraphView::PostDraw`,
+not when printing; never in the text), forgotten at once if the word is
+edited or undone, and taken away by the paragraph's idler (its own reason,
+`'cwor'`).  `HostChangedWord()` answers where it is while it is shown
+(ctest `host.NewtonSecondThought`).
+
 It needs "Choose words that fit" (or "Rosetta + Ink").
 
 What it gains, the same writer's words on the Boox and the Move, 12 to 20 December 2026

@@ -7,6 +7,8 @@
 // is test_WordChooser's.  Words written on one line: the one before is put right as the next one is
 // written, the caret and the words' readings staying right; one that was
 // changed meanwhile is left alone; Undo takes back the last word and what it put right.
+// A word put right is underlined with a broken line (dashes on the screen)
+// for three seconds, then the line is gone.
 //
 // Prints "secondthought: <step>: ok" or "FAILED", and "secondthought: done, N failed".
 
@@ -21,6 +23,17 @@ stCheck := func(what, ok)
     if not ok then stFailures := stFailures + 1;
     Print("secondthought: " & what & (if ok then ": ok" else ": FAILED"));
   end;
+
+// the dark runs along the underline's top row (dashes: several short ones)
+stDashes := func(area) begin
+  local runs := 0, was := nil;
+  for x := area.left to area.right - 1 do begin
+    local dark := ScreenPixel(x, area.top) < 128;
+    if dark and not was then runs := runs + 1;
+    was := dark;
+  end;
+  runs;
+end;
 
 stWrite := func(word, x, text, done) begin
   call penWriteWord with (word, x, 200);
@@ -40,6 +53,12 @@ call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin		// "Daniel" in ADB ke
       call stCheck with ("its readings stay with it", info and StrEqual(info.words[0].word, "ton") and info.start = 0 and info.stop = 3);
       info := correctInfo:Find(v, 4);
       call stCheck with ("the next word's are its own", info and StrEqual(info.words[0].word, "not") and info.start = 4 and info.stop = 7);
+      // the changed word's underline: dashes along a row of its area, then gone
+      local area := HostChangedWord();
+      call stCheck with ("the changed word underlined", area and call stDashes with (area) > 2);
+      call waitFor with ("secondthought: the underline taken away", func() not HostChangedWord(), func() begin
+      call waitFor with ("secondthought: the underline gone from the screen", func() not area or call stDashes with (area) = 0, func() begin
+      call stCheck with ("the underline gone after a while", true);
       // the writer has changed "not" since
       HostSecondThought("no", "on", "to");
       call stWrite with ("to", 170, "ton not to", func(v) begin
@@ -53,6 +72,8 @@ call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin		// "Daniel" in ADB ke
           end, 30);
         end);
       end);
+      end, 10);
+      end, 10);
     end);
   end);
 end);

@@ -410,6 +410,8 @@ public:
 	// view is sent as command 0x4d.
 	Boolean		InkWordCommand(RefArg cmd);				// ROM 0x0016c658 RealDoCommand__14TParagraphViewFRC6RefVar +0x134c (aeInkWord)
 	void		CorrectWordBefore(long offset, const UniChar* word);	// HOST ONLY (recognition/WordChooser.h)
+	Boolean		ChangedWordArea(Rect* area);						// HOST ONLY: the word CorrectWordBefore changed, underlined for a while
+	void		DrawChangedWord(void);								// HOST ONLY
 	virtual long	HandleInkWord(RefArg cmd, Boolean reallyDoIt);	// ROM 0x001722a4 HandleInkWord__14TParagraphViewFRC6RefVarUc
 	Boolean		WordCommand(RefArg cmd);				// ROM 0x0016c658 RealDoCommand__14TParagraphViewFRC6RefVar +0xbc (aeWord)
 	// Deferred recognition (Rerecognize.h): the ink word at the command's
@@ -578,5 +580,9 @@ void	GetAppendDelimiter(UniChar* out, const UniChar* left, const UniChar* right,
 Boolean	EqualStyles(RefArg a, RefArg b);			// ROM 0x0016fa08 EqualStyles__FRC6RefVarT1
 // The frame the corrector keeps its alternatives in.
 Ref		NewCorrectInfo(void);						// ROM 0x0007623c NewCorrectInfo__Fv
+
+// HOST ONLY: where the underline of the word "Correct the word before" last
+// changed is drawn (global coordinates), while it is shown.  ==> whether it is
+Boolean	HostChangedWordArea(Rect* area);
 
 #endif	/* __PARAGRAPHVIEW_H */

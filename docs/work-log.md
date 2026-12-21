@@ -9,6 +9,18 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-20: A word put right shown with a broken underline
+
+"Correct the word before" changed words without a sign: in the owner's first
+try on the Move neither change was noticed.  A word it changes is now
+underlined with dashes for three seconds (`TParagraphView::CorrectWordBefore`
+marks it, `PostDraw` draws it - on the screen only, not when printing, never
+in the text - and the paragraph's idler, with a reason of its own, takes it
+away; an edit or Undo of the word forgets it at once).  `HostChangedWord()`
+says where it is; ctest `host.NewtonSecondThought` checks the dashes under
+"ton" and that they go.  `docs/recognition/word-chooser.md`, "Second
+thoughts".
+
 ## 2026-12-20: A long line of output written whole
 
 The Writing Collector's sample lines in newton.log (up to 10 KB) came out

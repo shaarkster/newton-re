@@ -12,6 +12,7 @@
 #include "WordReader.h"
 #include "RecogTrace.h"
 #include "HostInkReader.h"
+#include "ParagraphView.h"		// HostChangedWordArea
 #include <stdlib.h>
 #include <string.h>
 #ifdef __ANDROID__
@@ -166,6 +167,22 @@ FHostSecondThought(RefArg /*rcvr*/, RefArg was, RefArg now, RefArg word)
 	return NILREF;
 }
 
+// HostChangedWord(): the underline of the word "Correct the word before" last
+// changed, {left, top, right, bottom} on the screen, while it is shown; else nil
+static Ref
+FHostChangedWord(RefArg /*rcvr*/)
+{
+	Rect area;
+	if (!HostChangedWordArea(&area))
+		return NILREF;
+	RefVar frame(AllocateFrame());
+	SetFrameSlot(frame, RefVar(Intern((char*) "left")), RefVar(MAKEINT(area.left)));
+	SetFrameSlot(frame, RefVar(Intern((char*) "top")), RefVar(MAKEINT(area.top)));
+	SetFrameSlot(frame, RefVar(Intern((char*) "right")), RefVar(MAKEINT(area.right)));
+	SetFrameSlot(frame, RefVar(Intern((char*) "bottom")), RefVar(MAKEINT(area.bottom)));
+	return frame;
+}
+
 
 void
 HostInstallWordEngines(void)
@@ -182,6 +199,7 @@ HostInstallWordEngines(void)
 		{ "HostUseWordChooser", (void*) FHostUseWordChooser, 1 },
 		{ "HostUseSecondThoughts", (void*) FHostUseSecondThoughts, 1 },
 		{ "HostSecondThought", (void*) FHostSecondThought, 3 },
+		{ "HostChangedWord", (void*) FHostChangedWord, 0 },
 		{ "HostWordEngines", (void*) FHostWordEngines, 0 },
 	};
 	for (const auto& native : kNatives)
