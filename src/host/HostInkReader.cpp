@@ -7,6 +7,7 @@
 
 #include <thread>				// before anything else: a C header first upsets libc++'s locale support
 #include <mutex>
+#include <chrono>
 #include <condition_variable>
 #include <system_error>
 
@@ -48,6 +49,27 @@ static bool						gOn = false;
 static InkReaderModel*			gModel = nullptr;
 static InkReaderWords*			gWords = nullptr;
 static char						gDir[4096];		// with its slash
+
+// Learning (all under gLock): the last words asked about, by the time each
+// began, and those to be learnt, which the reading thread does when it has no
+// word to read
+struct KeptInk
+{
+	InkJob			fInk;				// fPoints nil for none; fQuestion the last use of the place
+	unsigned long	fKey;
+	char			fText[kWordReaderMaxLength];	// what it says, once it is to be learnt; "" until then
+};
+const long						kKept		= 64;	// (the Newton remembers forty words)
+const long						kSaveEvery	= 10;	// words learnt between two savings,
+const long						kSaveAfter	= 15;	// or seconds with nothing to do after one
+static KeptInk					gKept[kKept];
+static InkJob					gAsked;				// the last word asked about, until it is kept
+static bool						gLearn = false;		// on
+static bool						gLearnt = false;	// the model holds what was learnt (the thread's)
+static bool						gForget = false;	// to be forgotten
+static bool						gSaveNow = false;
+static long						gWordsLearnt = 0;
+static char						gHand[1100] = "";	// the file; "" for none
 
 
 static bool
@@ -91,7 +113,129 @@ FindFiles(void)
 }
 
 
-// The thread that reads
+static void
+FreeInk(InkJob* job)
+{
+	free(job->fPoints);
+	free(job->fCounts);
+	job->fPoints = nullptr;
+	job->fCounts = nullptr;
+}
+
+
+static bool
+CopyInk(const InkJob& from, InkJob* to)
+{
+	long total = 0;
+	for (long i = 0; i < from.fStrokes; i++)
+		total += from.fCounts[i];
+	*to = from;
+	to->fPoints = (InkReaderPoint*) malloc((size_t) (total > 0 ? total : 1) * sizeof(InkReaderPoint));
+	to->fCounts = (long*) malloc((size_t) (from.fStrokes > 0 ? from.fStrokes : 1) * sizeof(long));
+	if (to->fPoints == nullptr || to->fCounts == nullptr)
+	{
+		FreeInk(to);
+		return false;
+	}
+	memcpy(to->fPoints, from.fPoints, (size_t) total * sizeof(InkReaderPoint));
+	memcpy(to->fCounts, from.fCounts, (size_t) from.fStrokes * sizeof(long));
+	return true;
+}
+
+
+// (under gLock) the oldest word waiting to be learnt; nil for none
+static KeptInk*
+NextLesson(void)
+{
+	KeptInk* next = nullptr;
+	for (KeptInk& kept : gKept)
+		if (kept.fInk.fPoints != nullptr && kept.fText[0] != 0 && (next == nullptr || kept.fInk.fQuestion < next->fInk.fQuestion))
+			next = &kept;
+	return next;
+}
+
+
+static void
+DropKept(void)
+{
+	for (KeptInk& kept : gKept)
+		FreeInk(&kept.fInk);
+	FreeInk(&gAsked);
+}
+
+
+static bool
+SomethingToLearn(void)
+{
+	return gForget || gSaveNow || gLearn != gLearnt || (gLearn && NextLesson() != nullptr);
+}
+
+
+// (the thread's, with nothing to read; `hold` has gLock, and is let go while
+// the model or the file is worked on, which nobody else touches)
+static void
+Learn(std::unique_lock<std::mutex>& hold, long* unsaved)
+{
+	char path[sizeof(gHand)];
+	strcpy(path, gHand);
+	if (gForget)
+	{
+		gForget = false;
+		*unsaved = 0;
+		gWordsLearnt = 0;
+		hold.unlock();
+		ForgetInkWords(gModel);
+		if (path[0] != 0)
+			remove(path);
+		hold.lock();
+		return;
+	}
+	KeptInk* lesson = gLearn && gLearnt ? NextLesson() : nullptr;
+	const bool save = *unsaved > 0 && (gSaveNow || !gLearn || *unsaved >= kSaveEvery);
+	gSaveNow = false;
+	if (save)
+	{
+		*unsaved = 0;
+		if (path[0] == 0)
+			return;
+		hold.unlock();
+		if (!SaveInkWords(gModel, path))
+			fprintf(stderr, "[host] our handwriting reader: what it learnt could not be kept in %s\n", path);
+		hold.lock();
+		return;
+	}
+	if (gLearn != gLearnt)
+	{
+		const bool on = gLearnt = gLearn;
+		hold.unlock();
+		ForgetInkWords(gModel);
+		if (on && path[0] != 0 && IsFile(path) && !LoadInkWords(gModel, path))
+			fprintf(stderr, "[host] our handwriting reader: %s is damaged, or another network's: it learns anew\n", path);
+		const long words = InkWordsLearnt(gModel);
+		hold.lock();
+		gWordsLearnt = words;
+		return;
+	}
+	if (lesson == nullptr)
+		return;
+	InkJob job = lesson->fInk;
+	lesson->fInk.fPoints = nullptr;
+	lesson->fInk.fCounts = nullptr;
+	char text[kWordReaderMaxLength];
+	strcpy(text, lesson->fText);
+	hold.unlock();
+	const bool learnt = LearnInkWord(gModel, job.fPoints, job.fCounts, job.fStrokes, text);
+	FreeInk(&job);
+	const long words = InkWordsLearnt(gModel);
+	hold.lock();
+	if (learnt)
+		(*unsaved)++;
+	if (!gForget)
+		gWordsLearnt = words;
+}
+
+
+// The thread that reads, and learns when it has nothing to read
 static void
 Reader(void)
 {
@@ -100,12 +244,22 @@ Reader(void)
 	// (below newton's own tasks, so that the writer's ink and Rosetta go first)
 	setpriority(PRIO_PROCESS, (id_t) syscall(SYS_gettid), 10);
 #endif
+	long unsaved = 0;
 	for (;;)
 	{
 		InkJob job;
 		{
 			std::unique_lock<std::mutex> hold(gLock);
-			gChanged.wait(hold, [] { return gJob.fPoints != nullptr; });
+			const auto something = [] { return gJob.fPoints != nullptr || SomethingToLearn(); };
+			if (unsaved == 0)
+				gChanged.wait(hold, something);
+			else if (!gChanged.wait_for(hold, std::chrono::seconds(kSaveAfter), something))
+				gSaveNow = true;
+			if (gJob.fPoints == nullptr)
+			{
+				Learn(hold, &unsaved);
+				continue;
+			}
 			job = gJob;
 			gJob.fPoints = nullptr;
 		}
@@ -205,9 +359,125 @@ InkAsk(const WordReaderPoint* points, const long* counts, long strokes)
 		job.fPoints[i] = {points[i].fX, points[i].fY};
 	job.fStrokes = strokes;
 	job.fQuestion = gQuestion;
+	FreeInk(&gAsked);
+	if (gLearn)
+		CopyInk(job, &gAsked);
 	gJob = job;
 	gChanged.notify_one();
 	return true;
+}
+
+
+// The word just asked about, kept under its key: in the place of an earlier
+// asking about it (its strokes were grouped anew), or of the oldest
+static void
+InkKeep(unsigned long key)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	key &= 0x1fffffff;						// (as a Newton integer has it)
+	if (!gLearn || gAsked.fPoints == nullptr)
+		return;
+	KeptInk* place = nullptr;
+	for (KeptInk& kept : gKept)
+	{
+		if (kept.fInk.fPoints != nullptr && kept.fKey == key)
+		{
+			place = &kept;
+			break;
+		}
+		if (place == nullptr || (place->fInk.fPoints != nullptr
+			&& (kept.fInk.fPoints == nullptr || kept.fInk.fQuestion < place->fInk.fQuestion)))
+			place = &kept;
+	}
+	FreeInk(&place->fInk);
+	place->fInk = gAsked;
+	place->fKey = key;
+	place->fText[0] = 0;
+	gAsked.fPoints = nullptr;
+	gAsked.fCounts = nullptr;
+}
+
+
+static KeptInk*
+FindKept(unsigned long key)
+{
+	for (KeptInk& kept : gKept)
+		if (kept.fInk.fPoints != nullptr && kept.fKey == (key & 0x1fffffff))
+			return &kept;
+	return nullptr;
+}
+
+
+static bool
+InkKept(unsigned long key)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	return gLearn && FindKept(key) != nullptr;
+}
+
+
+static void
+InkLearn(unsigned long key, const char* text)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	KeptInk* kept = gLearn ? FindKept(key) : nullptr;
+	if (kept == nullptr || strlen(text) >= sizeof(kept->fText))
+		return;
+	strcpy(kept->fText, text);
+	gChanged.notify_one();
+}
+
+
+void
+HostInkReaderSetFile(const char* storePath)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	const int n = storePath != nullptr ? snprintf(gHand, sizeof(gHand), "%s.hand", storePath) : 0;
+	if (n <= 0 || (size_t) n >= sizeof(gHand))
+		gHand[0] = 0;
+}
+
+
+void
+HostInkLearn(bool on)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	gLearn = on;
+	if (!on)
+		DropKept();
+	gChanged.notify_one();
+}
+
+
+bool
+HostInkLearning(void)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	return gLearn;
+}
+
+
+void
+HostInkForget(void)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	DropKept();
+	gWordsLearnt = 0;
+	if (gStarted)
+	{
+		gForget = true;			// (the thread's to do: it may be learning, or writing the file)
+		gChanged.notify_one();
+	}
+	else if (gHand[0] != 0)
+		remove(gHand);
+}
+
+
+long
+HostInkWordsLearnt(void)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	return gLearn && gStarted ? gWordsLearnt : -1;
 }
 
 
@@ -222,7 +492,7 @@ InkAnswer(WordReaderAnswer* answer)
 }
 
 
-static const SWordReader kInkReader = { "Ours", "Ink Reader", InkUse, InkAsk, InkAnswer, nullptr, true };
+static const SWordReader kInkReader = { "Ours", "Ink Reader", InkUse, InkAsk, InkAnswer, nullptr, true, InkKeep, InkKept, InkLearn };
 
 
 const SWordReader*

@@ -13,6 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
+#if defined(__unix__) || defined(__APPLE__)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 const double	kPointsPerHeight	= 20;		// the ink's moves are a twentieth of its height
 const long		kInputs				= 3;
@@ -25,11 +30,21 @@ const double	kNever				= -1e30;
 const long		kMostFrames			= 4000;
 const double	kMostBonus			= 100;		// (a word's: the ones in use are up to 4.5)
 
+// (found on the owner's 781 words, docs/recognition/ink-reader.md "Learning a hand")
+const int		kLearnSteps			= 3;		// for a word
+const float		kLearnRate			= 0.02f;
+const long		kMostLearnFrames	= 2000;		// (a long word has some 400)
+const float		kMostWeight			= 1000;		// of the last layer: a learnt one past this is a mistake
+
 struct InkReaderModel
 {
 	long	fLetters, fHidden, fLayers;
 	char	fAlphabet[128];
 	float*	fWeights;
+	size_t	fCount;				// how many weights,
+	size_t	fLast;				// and where the last layer's start, the ones that learn
+	float*	fGiven;				// the last layer as it came; nil until something is learnt
+	long	fLearnt;			// words
 };
 
 
@@ -65,6 +80,8 @@ LoadInkReaderModel(const char* path)
 		for (long layer = 0; layer < model->fLayers; layer++)
 			count += (size_t) (2 * 4 * h * ((layer == 0 ? kInputs : 2 * h) + h + 1));
 		count += (size_t) ((model->fLetters + 1) * (2 * h + 1));
+		model->fCount = count;
+		model->fLast = count - (size_t) ((model->fLetters + 1) * (2 * h + 1));
 		model->fWeights = (float*) malloc(count * sizeof(float));
 		ok = model->fWeights != nullptr && fread(model->fAlphabet, 1, (size_t) model->fLetters, f) == (size_t) model->fLetters
 		  && fread(model->fWeights, sizeof(float), count, f) == count && fgetc(f) == EOF;
@@ -92,7 +109,10 @@ void
 FreeInkReaderModel(InkReaderModel* model)
 {
 	if (model != nullptr)
+	{
 		free(model->fWeights);
+		free(model->fGiven);
+	}
 	free(model);
 }
 
@@ -228,21 +248,20 @@ InkMoves(const InkReaderPoint* points, const long* counts, long strokes, long* o
 }
 
 
-float*
-InkLetterChances(const InkReaderModel* model, const InkReaderPoint* points, const long* counts, long strokes,
-				 long* frames, long* columns)
+// What the layers but the last make of the ink: a row of 2 * fHidden for each
+// move, to be freed; nil without memory or ink
+static float*
+HiddenRows(const InkReaderModel* model, const InkReaderPoint* points, const long* counts, long strokes, long* frames)
 {
 	float* moves = InkMoves(points, counts, strokes, frames);
 	if (moves == nullptr)
 		return nullptr;
-	const long n = *frames, h = model->fHidden, letters = model->fLetters + 1;
-	*columns = letters;
+	const long n = *frames, h = model->fHidden;
 	float* in = moves;
 	float* a = (float*) malloc((size_t) (n * 2 * h) * sizeof(float));
 	float* b = (float*) malloc((size_t) (n * 2 * h) * sizeof(float));
 	float* work = (float*) malloc((size_t) (6 * h) * sizeof(float));
-	float* chances = (float*) malloc((size_t) (n * letters) * sizeof(float));
-	bool ok = a != nullptr && b != nullptr && work != nullptr && chances != nullptr;
+	const bool ok = a != nullptr && b != nullptr && work != nullptr;
 	if (ok)
 	{
 		const float* weights = model->fWeights;
@@ -256,34 +275,357 @@ InkLetterChances(const InkReaderModel* model, const InkReaderPoint* points, cons
 			in = a;
 			std::swap(a, b);
 		}
-		for (long t = 0; ok && t < n; t++)
-		{
-			float* row = chances + t * letters;
-			memcpy(row, weights + 2 * h * letters, (size_t) letters * sizeof(float));
-			for (long i = 0; i < 2 * h; i++)
-				AddTimes(row, weights + i * letters, in[t * 2 * h + i], letters);
-			float most = row[0];
-			for (long i = 1; i < letters; i++)
-				most = std::max(most, row[i]);
-			double sum = 0;
-			for (long i = 0; i < letters; i++)
-				sum += exp((double) (row[i] - most));
-			ok = isfinite(sum);		// (weights too big to multiply)
-			const float all = most + (float) log(sum);
-			for (long i = 0; i < letters; i++)
-				row[i] -= all;
-		}
 	}
+	free(moves);
+	free(work);
+	free(a);				// (swapped after the last layer: its rows are b's)
+	if (!ok)
+	{
+		free(b);
+		return nullptr;
+	}
+	return b;
+}
+
+
+// The last layer: the letters' chances at one move, natural logarithms ==>
+// false when they are no numbers (weights too big to multiply)
+static bool
+LetterRow(const InkReaderModel* model, const float* hidden, float* row)
+{
+	const long h = model->fHidden, letters = model->fLetters + 1;
+	const float* weights = model->fWeights + model->fLast;
+	memcpy(row, weights + 2 * h * letters, (size_t) letters * sizeof(float));
+	for (long i = 0; i < 2 * h; i++)
+		AddTimes(row, weights + i * letters, hidden[i], letters);
+	float most = row[0];
+	for (long i = 1; i < letters; i++)
+		most = std::max(most, row[i]);
+	double sum = 0;
+	for (long i = 0; i < letters; i++)
+		sum += exp((double) (row[i] - most));
+	const float all = most + (float) log(sum);
+	for (long i = 0; i < letters; i++)
+		row[i] -= all;
+	return isfinite(sum);
+}
+
+
+float*
+InkLetterChances(const InkReaderModel* model, const InkReaderPoint* points, const long* counts, long strokes,
+				 long* frames, long* columns)
+{
+	float* hidden = HiddenRows(model, points, counts, strokes, frames);
+	if (hidden == nullptr)
+		return nullptr;
+	const long letters = model->fLetters + 1;
+	*columns = letters;
+	float* chances = (float*) malloc((size_t) (*frames * letters) * sizeof(float));
+	bool ok = chances != nullptr;
+	for (long t = 0; ok && t < *frames; t++)
+		ok = LetterRow(model, hidden + t * 2 * model->fHidden, chances + t * letters);
+	free(hidden);
 	if (!ok)
 	{
 		free(chances);
-		chances = nullptr;
+		return nullptr;
 	}
-	free(moves);
-	free(a);
-	free(b);
-	free(work);
 	return chances;
+}
+
+
+/*------------------------------------------------------------------------
+	Learning a hand
+------------------------------------------------------------------------*/
+
+static inline double
+AddLogs(double a, double b)
+{
+	if (a < b)
+		std::swap(a, b);
+	return b <= kNever ? a : a + log1p(exp(b - a));
+}
+
+
+// How the last layer's sums should move for the ink to say the word: at each
+// move the word's share of each letter less the letter's chance (the slope
+// of the logarithm of the word's chance, connectionist temporal
+// classification: Graves and others, 2006).  `chances` becomes it.  `places`
+// is the word with "no letter" before, between and after its letters, `table`
+// room for frames * count and 3 * count.  ==> false when the ink cannot say it
+static bool
+TowardsWord(float* chances, long frames, long letters, const uint8_t* places, long count, double* table)
+{
+	double* forward = table;					// up to and with a move, at a place
+	double* later = table + frames * count;		// after a move, from a place
+	double* now = later + count;
+	double* share = now + count;
+	for (long t = 0; t < frames; t++)
+		for (long k = 0; k < count; k++)
+		{
+			double way = t == 0 ? (k <= 1 ? 0 : kNever) : forward[(t - 1) * count + k];
+			if (t > 0 && k > 0)
+				way = AddLogs(way, forward[(t - 1) * count + k - 1]);
+			// (a letter straight after another, unless they are the same)
+			if (t > 0 && k > 1 && places[k] != 0 && places[k] != places[k - 2])
+				way = AddLogs(way, forward[(t - 1) * count + k - 2]);
+			forward[t * count + k] = way <= kNever ? kNever : way + chances[t * letters + places[k]];
+		}
+	const double* end = forward + (frames - 1) * count;
+	const double all = AddLogs(end[count - 1], end[count - 2]);
+	if (all <= kNever)
+		return false;
+	for (long k = 0; k < count; k++)
+		later[k] = k >= count - 2 ? 0 : kNever;
+	for (long t = frames - 1; t >= 0; t--)
+	{
+		float* row = chances + t * letters;
+		for (long k = 0; k < count; k++)
+		{
+			const double through = forward[t * count + k] <= kNever || later[k] <= kNever ? kNever : forward[t * count + k] + later[k] - all;
+			share[k] = through <= kNever ? 0 : exp(through);
+			now[k] = later[k] <= kNever ? kNever : later[k] + row[places[k]];
+		}
+		for (long k = 0; k < count; k++)
+		{
+			double way = now[k];
+			if (k + 1 < count)
+				way = AddLogs(way, now[k + 1]);
+			if (k + 2 < count && places[k] != 0 && places[k] != places[k + 2])
+				way = AddLogs(way, now[k + 2]);
+			later[k] = way;
+		}
+		for (long i = 0; i < letters; i++)
+			row[i] = -expf(row[i]);
+		for (long k = 0; k < count; k++)
+			row[places[k]] += (float) share[k];
+	}
+	return true;
+}
+
+
+bool
+LearnInkWord(InkReaderModel* model, const InkReaderPoint* points, const long* counts, long strokes, const char* text)
+{
+	const long length = (long) strlen(text), letters = model->fLetters + 1, wide = 2 * model->fHidden;
+	if (length == 0 || length >= kInkReaderMaxLength)
+		return false;
+	uint8_t places[2 * kInkReaderMaxLength + 1];
+	const long count = 2 * length + 1;
+	for (long i = 0; i < length; i++)
+	{
+		const char* at = (const char*) memchr(model->fAlphabet, text[i], (size_t) model->fLetters);
+		if (at == nullptr)
+			return false;
+		places[2 * i] = 0;
+		places[2 * i + 1] = (uint8_t) (at - model->fAlphabet + 1);
+	}
+	places[2 * length] = 0;
+
+	const size_t size = model->fCount - model->fLast;
+	float* const weights = model->fWeights + model->fLast;
+	if (model->fGiven == nullptr)
+	{
+		if ((model->fGiven = (float*) malloc(size * sizeof(float))) == nullptr)
+			return false;
+		memcpy(model->fGiven, weights, size * sizeof(float));
+	}
+	long frames = 0;
+	float* hidden = HiddenRows(model, points, counts, strokes, &frames);
+	if (hidden == nullptr || frames > kMostLearnFrames)
+	{
+		free(hidden);
+		return false;
+	}
+	float* rows = (float*) malloc((size_t) (frames * letters) * sizeof(float));
+	float* before = (float*) malloc(size * sizeof(float));
+	double* table = (double*) malloc((size_t) (frames * count + 3 * count) * sizeof(double));
+	bool ok = rows != nullptr && before != nullptr && table != nullptr;
+	if (ok)
+		memcpy(before, weights, size * sizeof(float));
+	bool moved = false;
+	for (int step = 0; ok && step < kLearnSteps; step++)
+	{
+		for (long t = 0; ok && t < frames; t++)
+			ok = LetterRow(model, hidden + t * wide, rows + t * letters);
+		ok = ok && TowardsWord(rows, frames, letters, places, count, table);
+		if (!ok)
+			break;
+		moved = true;
+		for (long t = 0; t < frames; t++)
+		{
+			for (long i = 0; i < wide; i++)
+				AddTimes(weights + i * letters, rows + t * letters, kLearnRate * hidden[t * wide + i], letters);
+			AddTimes(weights + wide * letters, rows + t * letters, kLearnRate, letters);
+		}
+		for (size_t i = 0; ok && i < size; i++)
+			ok = fabsf(weights[i]) <= kMostWeight;		// (nor is one that is no number)
+	}
+	if (ok)
+		model->fLearnt++;
+	else if (moved)
+		memcpy(weights, before, size * sizeof(float));
+	free(hidden);
+	free(rows);
+	free(before);
+	free(table);
+	return ok;
+}
+
+
+long
+InkWordsLearnt(const InkReaderModel* model)
+{
+	return model->fLearnt;
+}
+
+
+void
+ForgetInkWords(InkReaderModel* model)
+{
+	if (model->fGiven != nullptr)
+		memcpy(model->fWeights + model->fLast, model->fGiven, (model->fCount - model->fLast) * sizeof(float));
+	model->fLearnt = 0;
+}
+
+
+// The file: "NINL", its version (1), the network's own sum, how many words
+// were learnt, how many weights, the weights, and the sum of all that; numbers
+// big-endian, a sum FNV-1a's of 64 bits.
+
+const size_t	kLearntHead		= 28;
+
+static uint64_t
+Sum(const uint8_t* p, size_t n, uint64_t sum = 0xcbf29ce484222325u)
+{
+	for (; n > 0; n--)
+		sum = (sum ^ *p++) * 0x100000001b3u;
+	return sum;
+}
+
+
+static void
+PutLong(uint8_t* p, uint32_t v)
+{
+	for (int i = 0; i < 4; i++)
+		p[i] = (uint8_t) (v >> (24 - 8 * i));
+}
+
+
+static void
+PutSum(uint8_t* p, uint64_t v)
+{
+	PutLong(p, (uint32_t) (v >> 32));
+	PutLong(p + 4, (uint32_t) v);
+}
+
+
+// The network as it came, its letters and all its weights
+static uint64_t
+ModelSum(const InkReaderModel* model)
+{
+	uint64_t sum = Sum((const uint8_t*) model->fAlphabet, (size_t) model->fLetters);
+	for (size_t i = 0; i < model->fCount; i++)
+	{
+		uint8_t four[4];
+		uint32_t bits;
+		memcpy(&bits, i >= model->fLast && model->fGiven != nullptr ? &model->fGiven[i - model->fLast] : &model->fWeights[i], sizeof(bits));
+		PutLong(four, bits);
+		sum = Sum(four, 4, sum);
+	}
+	return sum;
+}
+
+
+bool
+SaveInkWords(const InkReaderModel* model, const char* path)
+{
+	const size_t count = model->fCount - model->fLast, size = kLearntHead + 4 * count + 8;
+	char fresh[4096];
+	const int length = snprintf(fresh, sizeof(fresh), "%s.new", path);
+	uint8_t* bytes = length > 0 && (size_t) length < sizeof(fresh) ? (uint8_t*) malloc(size) : nullptr;
+	if (bytes == nullptr)
+		return false;
+	memcpy(bytes, "NINL", 4);
+	PutLong(bytes + 4, 1);
+	PutSum(bytes + 8, ModelSum(model));
+	PutLong(bytes + 16, 0);
+	PutLong(bytes + 20, (uint32_t) model->fLearnt);
+	PutLong(bytes + 24, (uint32_t) count);
+	for (size_t i = 0; i < count; i++)
+	{
+		uint32_t bits;
+		memcpy(&bits, &model->fWeights[model->fLast + i], sizeof(bits));
+		PutLong(bytes + kLearntHead + 4 * i, bits);
+	}
+	PutSum(bytes + size - 8, Sum(bytes, size - 8));
+	// (written beside it and put in its place, so that there is always a whole one)
+#if defined(__unix__) || defined(__APPLE__)
+	remove(fresh);
+	const int fd = open(fresh, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+	FILE* f = fd >= 0 ? fdopen(fd, "wb") : nullptr;
+	if (fd >= 0 && f == nullptr)
+		close(fd);
+#else
+	FILE* f = fopen(fresh, "wb");
+#endif
+	bool ok = f != nullptr && fwrite(bytes, 1, size, f) == size && fflush(f) == 0;
+#if defined(__unix__) || defined(__APPLE__)
+	ok = ok && fsync(fileno(f)) == 0;
+#endif
+	if (f != nullptr)
+		ok = fclose(f) == 0 && ok;
+	free(bytes);
+#ifdef _WIN32
+	if (ok)
+		remove(path);			// (its rename does not replace)
+#endif
+	ok = ok && rename(fresh, path) == 0;
+	if (!ok && f != nullptr)
+		remove(fresh);
+	return ok;
+}
+
+
+bool
+LoadInkWords(InkReaderModel* model, const char* path)
+{
+	const size_t count = model->fCount - model->fLast, size = kLearntHead + 4 * count + 8;
+	FILE* f = fopen(path, "rb");
+	if (f == nullptr)
+		return false;
+	uint8_t* bytes = (uint8_t*) malloc(size);
+	float* weights = (float*) malloc(count * sizeof(float));
+	uint8_t sums[16];
+	bool ok = bytes != nullptr && weights != nullptr && fread(bytes, 1, size, f) == size && fgetc(f) == EOF;
+	fclose(f);
+	if (ok)
+	{
+		PutSum(sums, ModelSum(model));
+		PutSum(sums + 8, Sum(bytes, size - 8));
+		ok = memcmp(bytes, "NINL", 4) == 0 && Long(bytes + 4) == 1 && memcmp(bytes + 8, sums, 8) == 0
+		  && Long(bytes + 16) == 0 && Long(bytes + 20) <= 0x7fffffff && Long(bytes + 24) == count && memcmp(bytes + size - 8, sums + 8, 8) == 0;
+	}
+	for (size_t i = 0; ok && i < count; i++)
+	{
+		const uint32_t bits = Long(bytes + kLearntHead + 4 * i);
+		memcpy(&weights[i], &bits, sizeof(bits));
+		ok = fabsf(weights[i]) <= kMostWeight;
+	}
+	if (ok && model->fGiven == nullptr)
+	{
+		ok = (model->fGiven = (float*) malloc(count * sizeof(float))) != nullptr;
+		if (ok)
+			memcpy(model->fGiven, model->fWeights + model->fLast, count * sizeof(float));
+	}
+	if (ok)
+	{
+		memcpy(model->fWeights + model->fLast, weights, count * sizeof(float));
+		model->fLearnt = (long) Long(bytes + 20);
+	}
+	free(bytes);
+	free(weights);
+	return ok;
 }
 
 

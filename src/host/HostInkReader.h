@@ -22,4 +22,16 @@
 // the reader when its files are there; nil when not
 const SWordReader*	HostInkReader(void);
 
+// Learning the writer's hand (docs/recognition/ink-reader.md, "Learning a
+// hand"; an experiment, off until it is turned on): the reader learns from
+// each word that was left as it was read, or put right.  What it learnt is kept
+// in "<store>.hand" beside the internal store, for its owner alone to read, and
+// goes nowhere else; with no store it lasts till newton ends.  Off, the
+// reader is as it came, and the file stays for the next time.
+void	HostInkReaderSetFile(const char* storePath);	// nil for none
+void	HostInkLearn(bool on);
+bool	HostInkLearning(void);
+void	HostInkForget(void);			// the file as well
+long	HostInkWordsLearnt(void);		// -1 when the reader or the learning is off
+
 #endif	/* __HOSTINKREADER_H */

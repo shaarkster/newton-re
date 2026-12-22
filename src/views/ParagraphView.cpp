@@ -16,6 +16,7 @@
 #include "WordInfo.h"		// kWordInfoIsInk
 #include "CorrectInfo.h"
 #include "WordChooser.h"
+#include "WordReader.h"
 #include "RecogTrace.h"
 #include "WordList.h"
 #include "Learning.h"		// AddAutoAdd		// TWordList, the try string
@@ -6576,6 +6577,7 @@ TParagraphView::WordCommand(RefArg cmd)
 				TView* caret = gRootView->fCaretView;
 				if (UsingSecondThoughts() && caret != nil && caret->DerivedFrom(clParagraphView))
 					((TParagraphView*) caret)->SuggestWordBefore(RINT(RefVar(GetFrameSlot(spec, RSSYMinsertoffset))), text);
+				HostLearnSettledWords();
 				CommandSetResult(cmd, 1);
 				RestoreRemoteForCorrector(remote);
 				// ROM BUG (fixed): the word's handle is kept here too.  The
@@ -6598,6 +6600,7 @@ TParagraphView::WordCommand(RefArg cmd)
 				AddWordInfo(this, offset, offset + length, unit);
 			if (UsingSecondThoughts())
 				SuggestWordBefore(offset, text);
+			HostLearnSettledWords();
 			CommandSetResult(cmd, 1);
 			handled = true;
 		}
@@ -6608,6 +6611,83 @@ TParagraphView::WordCommand(RefArg cmd)
 	if (!handled)
 		return TView::RealDoCommand(cmd);
 	return true;
+}
+
+
+// HOST ONLY: the view with the id, among `view` and all that are in it
+static TView*
+ViewWithID(TView* view, long id)
+{
+	if (view->fId == id)
+		return view;
+	TViewLoop loop(view->fChildren);
+	for (TView* child = loop.Next(); child != nil; child = loop.Next())
+	{
+		TView* found = ViewWithID(child, id);
+		if (found != nil)
+			return found;
+	}
+	return nil;
+}
+
+
+// HOST ONLY: whether the characters from `start` to `stop` of the view are
+// `word`, and a word of their own: no letter or figure has been put against it
+static Boolean
+WordStillThere(TView* view, long start, long stop, const UniChar* word)
+{
+	if (view == nil || !view->DerivedFrom(clParagraphView))
+		return false;
+	RefVar text(((TParagraphView*) view)->Text());
+	const UniChar* chars = GetCString(text);
+	const long length = Ustrlen(chars);
+	return start >= 0 && start < stop && stop <= length && stop - start == (long) Ustrlen(word)
+		&& memcmp(chars + start, word, (size_t) (stop - start) * sizeof(UniChar)) == 0
+		&& (start == 0 || !IsAlphaNumeric(chars[start - 1])) && (stop == length || !IsAlphaNumeric(chars[stop]));
+}
+
+
+// HOST ONLY (WordReader.h): a word has been written.  Those written
+// kWordsBeforeLearning words ago or more, whose ink our own reader kept, are
+// given to it to learn from as they now stand: left alone, or put right.
+// One edited since is not on the list (OffsetCorrectionInfo), or is passed over.
+void
+HostLearnSettledWords(void)
+{
+	const SWordReader* reader = InkWordReader();
+	if (reader == nil || reader->fLearn == nil)
+		return;
+	RefVar list(CorrectInfo());
+	RefVar infos(GetFrameSlotRef(list, RSSYMinfo));
+	RefVar slot(Intern((char*) "hostInkWord"));
+	const long ripe = Length(infos) - kWordsBeforeLearning;
+	for (long i = 0; i < ripe; i++)
+	{
+		RefVar info(GetArraySlotRef(infos, i));
+		RefVar key(GetFrameSlotRef(info, slot));
+		if (!ISINT(key))
+			continue;
+		SetFrameSlot(info, slot, RefVar(NILREF));		// (once)
+		if (reader->fKept == nil || !reader->fKept((unsigned long) RINT(key)))
+			continue;									// (learning turned off, or all forgotten, since)
+		RefVar words(GetFrameSlotRef(info, RSSYMwords));
+		if (ISNIL(words) || Length(words) == 0 || TestWordInfoFlags(info, kWordInfoIsInk))
+			continue;
+		RefVar word(GetNthWord(info, 0));
+		if (!IsString(word))
+			continue;
+		const long length = Ustrlen(GetCString(word));
+		char text[kWordReaderMaxLength];
+		if (length == 0 || length >= kWordReaderMaxLength
+		 || !WordStillThere(ViewWithID(gRootView, RINT(RefVar(GetFrameSlotRef(info, RSSYMid)))),
+							RINT(RefVar(GetFrameSlotRef(info, RSSYMstart))), RINT(RefVar(GetFrameSlotRef(info, RSSYMstop))), GetCString(word)))
+			continue;
+		ConvertFromUnicode(GetCString(word), text, kMacRomanEncoding, length);
+		text[length] = 0;
+		if (RecogTracing(kTraceRosetta))
+			fprintf(stderr, "reader: %.0f ms: %s learns \"%s\"\n", RecogTraceMs(), reader->fName, text);
+		reader->fLearn((unsigned long) RINT(key), text);
+	}
 }
 
 

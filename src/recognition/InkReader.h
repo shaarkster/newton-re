@@ -59,4 +59,20 @@ float*			InkLetterChances(const InkReaderModel* model, const InkReaderPoint* poi
 long			ReadInk(const InkReaderModel* model, const InkReaderWords* words, const InkReaderPoint* points,
 						const long* counts, long strokes, InkReaderWord* out, long room);
 
+// Learning a writer's hand (docs/recognition/ink-reader.md, "Learning a hand").
+// Only the network's last layer moves, a few small steps for each word, from
+// the ink of a word and what it says.  None of these may run while the model
+// is being read with.
+
+// ==> whether it was learnt: not when a character has no place in the
+// network's alphabet, or the ink is too short, or too long, to say the word
+bool			LearnInkWord(InkReaderModel* model, const InkReaderPoint* points, const long* counts, long strokes, const char* text);
+long			InkWordsLearnt(const InkReaderModel* model);		// how many, since it was as it came
+void			ForgetInkWords(InkReaderModel* model);				// as it came again
+// What was learnt, in a file only its owner may read; it fits only the network
+// that learnt it.  ==> whether it was written whole; whether it was read (when not,
+// the model is as it was)
+bool			SaveInkWords(const InkReaderModel* model, const char* path);
+bool			LoadInkWords(InkReaderModel* model, const char* path);
+
 #endif	/* __INKREADER_H */

@@ -115,12 +115,58 @@ the chooser it made two words of the first worse ("time",
 networks) newton's chooser chose as the experiment it was made from, but for three: two
 from its counts being rounded, one from a misspelling its counts leave out.
 
+## Learning a hand
+
+An experiment, off until "Learn my handwriting (experimental)" is ticked in the
+Developer panel (`hostLearnInk` of the user configuration).  The reader then
+learns from each word that was left as it was read, or put right:
+
+- When a word is read its ink is kept (the last 64 words'), under the time its
+  first stroke began, which the word's entry in the Newton's own list of the last
+  forty words (`CorrectInfo.h`) carries as `hostInkWord`.
+- Once ten more words have been written (`kWordsBeforeLearning`), the entry says what
+  the ink was (`HostLearnSettledWords`, `views/ParagraphView.cpp`): its first
+  reading, which a correction with the corrector has put there.  A word corrected
+  waits for ten more again.
+- Not learnt: a word deleted, typed over or joined to another, one with a letter or
+  figure put against it, one in a view that is gone, one with a character the
+  network does not know, and passwords, which no reader is shown.
+- The reading thread learns when it has no word to read (`LearnInkWord`): three
+  small steps, of the last layer only, up the slope of the logarithm of the
+  true word's chance.  On a desktop some 20 ms a word, most of it reading the ink again.
+- What was learnt - the last layer's 10,320 numbers, 41 KB, no ink and no words - is kept in
+  `<store>.hand` beside the internal store, which only its owner may read, and is sent
+  nowhere.  It is written after ten words, after 15 seconds without one, and when learning is turned
+  off; ending newton sooner loses up to nine words' learning.  It fits only the network that learnt it, and a
+  damaged one is refused.  `--erase` removes it.
+- Turned off, the reader is as it came, and the file stays.  "Forget my
+  handwriting" asks, then puts the reader back as it came and removes the file.
+
+It learns from every word, not from corrections alone: the words read right hold
+the rest in place.  Found on one writer's 781 words in the order they were written, with a
+network that had never seen that hand; the settings were chosen on the first
+550, and the last 231 read after learning the earlier ones:
+
+| Learnt | Right of 231 |
+|---|---|
+| nothing | 193 |
+| corrected words only | 194 |
+| every word, at once | 209 |
+| every word, after 5 / 10 / 20 / 40 more | 211 / 210 / 210 / 203 |
+| after 10, three wrong words in ten left standing | 204 |
+| (the network tuned on the 550 on a computer) | 211 |
+
+newton's own code (`readink --learn 10`) read all 781 as the experiment it was made
+from did.  It led for good after some 115 words.  A network already tuned on the writer gained nothing.  Not
+known: how other writers fare, and what weeks of learning do.
+
 ## Tools and tests
 
 - `readink model.bin words.tsv file.strokes...` (`recognition/tools/readink.cpp`):
   each file's reading and how long it took, with the median at the end;
   `-` for the words reads letter by letter; `--chances` prints the letters'
-  chances.  A `.strokes` file has a line for each point, `x y ms flag`, flag
+  chances; `--learn` goes through a list of words and what they say, learning
+  as newton does.  A `.strokes` file has a line for each point, `x y ms flag`, flag
   0 the pen down.
 - ctest `recognition.InkReader`: a tiny network made in the test, which reads
   an "o" for each stroke: what it reads and scores, odd ink (none, a point
@@ -130,6 +176,10 @@ from its counts being rounded, one from a misspelling its counts leave out.
   compared, a password's "not" shown to none.  `host.NewtonWordsBy.real` is the
   same with the real one, registered only when the CMake cache's
   `NEWTON_INKREADER_FILES` names a folder with the two files.
+- ctest `host.NewtonLearnInk` (`src/host/demo/learnink.ns`), with the tiny network:
+  the panel's lines, a word left alone and one put right learnt after ten
+  more, one edited and one deleted not, all of it forgotten, and learning turned off.
+  `recognition.InkReader` has the learning itself, and its file, damaged ones too.
 - `tools/android/build_apk.py --inkreader <folder>` and
   `tools/remarkable/package.py --inkreader <folder>` put the files in a package.
   Not in one that is given away: see "Its files".

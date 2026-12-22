@@ -114,6 +114,92 @@ Reads(const InkReaderModel* model, const std::vector<InkReaderPoint>& points, co
 	return ReadInk(model, nullptr, points.data(), counts.data(), (long) counts.size(), out, 5) > 0;
 }
 
+// "x" or whatever, from `strokes` upright strokes, taught `times` times ==> how often it was learnt
+static long
+Teach(InkReaderModel* model, const char* text, long strokes, long times)
+{
+	std::vector<InkReaderPoint> points;
+	std::vector<long> counts;
+	for (long s = 0; s < strokes; s++)
+	{
+		points.push_back({ (float) (s * 5), 0 });
+		points.push_back({ (float) (s * 5), 20 });
+		counts.push_back(2);
+	}
+	long learnt = 0;
+	for (long i = 0; i < times; i++)
+		learnt += LearnInkWord(model, points.data(), counts.data(), strokes, text);
+	return learnt;
+}
+
+static std::string
+Bytes(const std::string& path)
+{
+	std::string s;
+	FILE* f = fopen(path.c_str(), "rb");
+	for (int c; f != nullptr && (c = fgetc(f)) != EOF; )
+		s += (char) c;
+	if (f != nullptr)
+		fclose(f);
+	return s;
+}
+
+static void
+TestLearning(const std::string& tiny)
+{
+	const std::string modelPath = File("taught.bin", tiny), path = gFolder + "/hand.bin";
+	remove(path.c_str());
+	InkReaderModel* model = LoadInkReaderModel(modelPath.c_str());
+	InkReaderModel* other = LoadInkReaderModel(modelPath.c_str());
+	EXPECT(model != nullptr && other != nullptr);
+	const char* both = "o\nx\n\t2\n";
+	double was = 0, now = 0, back = 0;
+	Read(model, "oo\n\t1\n", 2, &was);
+
+	// what cannot be learnt changes nothing: nothing said, a letter it has not, ink too short for the word
+	EXPECT(Teach(model, "", 1, 1) == 0 && Teach(model, "oz", 1, 1) == 0 && Teach(model, std::string(72, 'o').c_str(), 1, 1) == 0);
+	EXPECT(Teach(model, std::string(30, 'o').c_str(), 1, 1) == 0 && Teach(model, "o", 0, 1) == 0);
+	Read(model, "oo\n\t1\n", 2, &now);
+	EXPECT(now == was && InkWordsLearnt(model) == 0);
+
+	// a hand whose upright stroke is an "x": learnt, and forgotten
+	EXPECT(Teach(model, "x", 1, 1500) == 1500 && InkWordsLearnt(model) == 1500);
+	EXPECT(Read(model, both, 1) == "x");
+	// kept in a file, and taken up again by the same network
+	EXPECT(!LoadInkWords(other, path.c_str()) && SaveInkWords(model, path.c_str()) && LoadInkWords(other, path.c_str()));
+	EXPECT(InkWordsLearnt(other) == 1500 && Read(other, both, 1) == "x");
+	EXPECT(SaveInkWords(other, path.c_str()));			// in the old one's place
+	EXPECT(!SaveInkWords(model, (gFolder + "/no/such/folder").c_str()));
+	ForgetInkWords(model);
+	EXPECT(InkWordsLearnt(model) == 0 && Read(model, "oo\n\t1\n", 2, &back) == "oo" && back == was);
+
+	// one from another network, cut short, too long, or with any byte changed: refused, and nothing changed
+	std::string s = tiny, one;
+	PutFloat(one, 21);
+	InkReaderModel* third = LoadInkReaderModel(File("taught.bin", s.replace(26 + 16 * 4, 4, one)).c_str());
+	EXPECT(third != nullptr && !LoadInkWords(third, path.c_str()));
+	FreeInkReaderModel(third);
+	const std::string kept = Bytes(path);
+	EXPECT(kept.size() == 28 + 9 * 4 + 8);
+	for (size_t n = 0; n < kept.size(); n++)
+	{
+		EXPECT(!LoadInkWords(model, File("hand.bin", kept.substr(0, n)).c_str()));
+		std::string bad = kept;
+		bad[n] ^= 0x10;
+		EXPECT(!LoadInkWords(model, File("hand.bin", bad).c_str()));
+	}
+	EXPECT(!LoadInkWords(model, File("hand.bin", kept + "x").c_str()));
+	EXPECT(InkWordsLearnt(model) == 0 && Read(model, both, 1) == "o");
+	EXPECT(LoadInkWords(model, File("hand.bin", kept).c_str()) && Read(model, both, 1) == "x");
+
+	// taught the opposite again and again, it stays whole and learns that too
+	for (int i = 0; i < 200; i++)
+		EXPECT(Teach(model, i % 2 == 0 ? "xo" : "ox", 2, 1) == 1);
+	EXPECT(Teach(model, "o", 1, 1500) == 1500 && Read(model, both, 1) == "o");
+	FreeInkReaderModel(model);
+	FreeInkReaderModel(other);
+}
+
 int
 main(int argc, char** argv)
 {
@@ -189,6 +275,7 @@ main(int argc, char** argv)
 	EXPECT(WordsLoad(std::string(67, 'o') + "\n\t1\n"));
 	EXPECT(!WordsLoad(std::string(68, 'o') + "\n\t1\n") && !WordsLoad(std::string(5000, 'o') + "\n\t1\n"));
 
+	TestLearning(tiny);
 	FreeInkReaderModel(model);
 	printf(failures == 0 ? "test_InkReader: all passed\n" : "test_InkReader: FAILED\n");
 	return failures != 0;

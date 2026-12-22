@@ -589,5 +589,8 @@ Ref		NewCorrectInfo(void);						// ROM 0x0007623c NewCorrectInfo__Fv
 Boolean	HostDoubtfulWordArea(Rect* area);
 // HOST ONLY: the doubtful words whose readings are no longer kept unmarked
 void	HostForgetDoubtsWithoutReadings(void);
+// HOST ONLY: a word has been written: our own reader learns from those written a
+// while ago, as they now stand (WordReader.h)
+void	HostLearnSettledWords(void);
 
 #endif	/* __PARAGRAPHVIEW_H */

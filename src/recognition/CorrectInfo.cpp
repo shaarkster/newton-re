@@ -455,6 +455,8 @@ MergeWordInfo(RefArg list, long first, long second)
 		SetWordInfoFlags(one, kWordInfoKnown);
 		SetFrameSlot(one, RSSYMwords, RefVar(MergeWords(one, two)));
 		MergeStrokes(strokes, more);
+		// HOST ONLY (HostLearnSettledWords): neither word's ink says the two
+		SetFrameSlot(one, RefVar(Intern((char*) "hostInkWord")), RefVar(NILREF));
 	}
 	ArrayRemoveCount(info, second, 1);
 }

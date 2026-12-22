@@ -9,6 +9,22 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-21: The ink reader learns the writer's hand
+
+An experiment, off until "Learn my handwriting (experimental)" is ticked in the
+Developer panel: the reader learns from every word left as it was read, or put
+right, once ten more have been written - three small steps of the network's last
+layer, in the reading thread's idle time.  Offline, on one writer's words, that
+took a network new to the hand from 193 to 210 of 231, nearly what tuning it on a computer
+gives (211); corrections alone gave 194.  Apple's list of the last forty words
+(`CorrectInfo`) already drops a word that is edited or deleted and carries a
+corrected one along, so it says what may be learnt; its own moment for learning, the
+word falling off the end, is too late (203).  What is learnt stays in
+`<store>.hand`, and "Forget my handwriting" removes it.  Found on the way: a
+word written on the page comes through `TEditView::HandleWordUnit`, not the
+paragraph's command.  `docs/recognition/ink-reader.md`, "Learning a hand"; ctests
+`recognition.InkReader`, `host.NewtonLearnInk`.
+
 ## 2026-12-21: Print, cursive or mixed, chosen each session
 
 The Writing Collector's way of writing was one more remembered setting, and

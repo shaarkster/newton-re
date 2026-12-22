@@ -1750,6 +1750,15 @@ if(NEWTON_INKREADER_FILES AND EXISTS "${NEWTON_INKREADER_FILES}/model.bin" AND E
     newton_wordsby_test(host.NewtonWordsBy.real "${NEWTON_INKREADER_FILES}" "to")
 endif()
 
+# "Learn my handwriting": the ink reader learns from a word once ten more are written - as it was left, or put
+# right - not from one edited or taken out, and forgets it all when told (demo/learnink.ns, HostInkReader.h)
+add_test(NAME host.NewtonLearnInk COMMAND newton --display 320x480 --headless 90
+         --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/learnink.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+set_tests_properties(host.NewtonLearnInk PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED inkreader_files
+                     ENVIRONMENT "NEWTON_INKREADER=${CMAKE_BINARY_DIR}/recognition/tests/inkreader;NEWTON_TRACE_ROSETTA=1"
+                     PASS_REGULAR_EXPRESSION "Ours learns \"ooo\".*Ours learns \"ooo\".*Ours learns \"to\".*learnink: done, 0 failed"
+                     FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+
 # "ton" and "to" written with the pen and read by Rosetta, the second at the first's caret (demo/write.ns)
 # the host's handwriting engines chosen in the Handwriting Recognition slip
 # (recognition/WordEngines.h, host/HostWordEngines.ns): the unistroke

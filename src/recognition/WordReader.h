@@ -75,6 +75,13 @@ struct SWordReader
 	int			(*fAnswer)(WordReaderAnswer* answer);
 	void		(*fGiveUp)(void);		// nil for nothing to do
 	bool		fChances;				// its answers have their chances, for the word chooser
+	// One that learns the writer's hand (nil for none).  The word last asked
+	// about is kept as `key` (the time its first stroke began), while learning is
+	// on; whether one is; and what a kept word says, the writer having left it or
+	// put it right, which is learnt when there is time.
+	void		(*fKeep)(unsigned long key);
+	bool		(*fKept)(unsigned long key);
+	void		(*fLearn)(unsigned long key, const char* text);		// Mac Roman
 };
 
 // Who reads the words: Rosetta, with or without another.  There may be two
@@ -98,6 +105,10 @@ long				WordsBy(void);
 // are logged, whichever is used.  The writer waits for the slowest.
 void				CompareWordReaders(bool on);
 bool				ComparingWordReaders(void);
+
+// Words are learnt from once this many more have been written: time to put one
+// right, and no worse than at once (docs/recognition/ink-reader.md, "Learning a hand")
+const long	kWordsBeforeLearning	= 10;
 
 // What Rosetta's `words` become: the reader's first, then those of
 // Rosetta's it has not said already.  `out` and `outScores` hold

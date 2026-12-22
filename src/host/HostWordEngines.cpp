@@ -184,6 +184,38 @@ FHostDoubtfulWord(RefArg /*rcvr*/)
 }
 
 
+// HostCanLearnInk() ==> whether our own reader is here, which can learn a
+// writer's hand (host/HostInkReader.h); HostLearnInk(on); HostInkLearnt() ==>
+// how many words it has learnt from, nil when it is not learning;
+// HostForgetInk()
+static Ref
+FHostCanLearnInk(RefArg /*rcvr*/)
+{
+	return InkWordReader() != nil && InkWordReader()->fLearn != nil ? TRUEREF : NILREF;
+}
+
+static Ref
+FHostLearnInk(RefArg /*rcvr*/, RefArg on)
+{
+	HostInkLearn(NOTNIL(on));
+	return NILREF;
+}
+
+static Ref
+FHostInkLearnt(RefArg /*rcvr*/)
+{
+	const long words = HostInkWordsLearnt();
+	return words >= 0 ? MAKEINT(words) : NILREF;
+}
+
+static Ref
+FHostForgetInk(RefArg /*rcvr*/)
+{
+	HostInkForget();
+	return NILREF;
+}
+
+
 void
 HostInstallWordEngines(void)
 {
@@ -200,6 +232,10 @@ HostInstallWordEngines(void)
 		{ "HostUseSecondThoughts", (void*) FHostUseSecondThoughts, 1 },
 		{ "HostSecondThought", (void*) FHostSecondThought, 3 },
 		{ "HostDoubtfulWord", (void*) FHostDoubtfulWord, 0 },
+		{ "HostCanLearnInk", (void*) FHostCanLearnInk, 0 },
+		{ "HostLearnInk", (void*) FHostLearnInk, 1 },
+		{ "HostInkLearnt", (void*) FHostInkLearnt, 0 },
+		{ "HostForgetInk", (void*) FHostForgetInk, 0 },
 		{ "HostWordEngines", (void*) FHostWordEngines, 0 },
 	};
 	for (const auto& native : kNatives)

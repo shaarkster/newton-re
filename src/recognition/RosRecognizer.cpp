@@ -224,6 +224,8 @@ AskWordReaders(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* sco
 		asked[i].fMs = 0;
 		asked[i].fState = asked[i].fReader->fAsk(points, counts, (long) strokes) ? kWordReaderWaiting : kWordReaderNothing;
 		waiting += asked[i].fState == kWordReaderWaiting;
+		if (asked[i].fState == kWordReaderWaiting && asked[i].fReader->fKeep != nil)
+			asked[i].fReader->fKeep(self->GetStartTime(unit));
 	}
 	free(points);
 	free(counts);

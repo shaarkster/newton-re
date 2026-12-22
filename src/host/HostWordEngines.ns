@@ -43,7 +43,10 @@
 // project's own ink reader (host/HostInkReader.h), the two together, the
 // machine's.  The machine's is the checkbox above; the ink reader's two are
 // userConfiguration.hostWordsBy.  "Compare the readers" shows each word to all
-// of them and logs what they read, until newton ends.
+// of them and logs what they read, until newton ends.  "Learn my handwriting"
+// has the ink reader learn from the words that are left as they were read, or put
+// right (userConfiguration.hostLearnInk, off until it is set;
+// host/HostInkReader.h), and "Forget my handwriting" undoes all of that.
 
 {
 	// the checkbox (a row of kReaderRow pixels, between the letter set and
@@ -169,6 +172,34 @@
 				 end});
 			panel.height := panel.height + 22;
 		end;
+		if HostCanLearnInk() then begin
+			local line := top + (if HostWordChooserTitle() then 66 else 44);
+			AddArraySlot(steps,
+				{_proto: @164,											// protoCheckbox
+				 viewBounds: {left: 10, top: line, right: -10, bottom: line + 18},
+				 viewJustify: 48,
+				 text: "Learn my handwriting (experimental)",
+				 buttonValue: true,
+				 viewValue: nil,
+				 learnSwitch: true,
+				 viewSetupFormScript: func() begin
+					viewValue := userConfiguration.hostLearnInk;
+					inherited:?viewSetupFormScript();
+				 end,
+				 valueChanged: func() begin
+					SetUserConfig('hostLearnInk, if viewValue then true else nil);
+					HostLearnInk(viewValue);
+				 end});
+			AddArraySlot(steps,
+				{_proto: @226,											// protoTextButton
+				 viewBounds: {left: 30, top: line + 22, right: 190, bottom: line + 38},
+				 text: "Forget my handwriting",
+				 forgetButton: true,
+				 buttonClickScript: func()
+					AsyncConfirm("Forget everything the Ink Reader has learned of your handwriting? It cannot be undone.",
+						'okCancelDefaultCancel, func(yes) if yes then HostForgetInk())});
+			panel.height := panel.height + 44;
+		end;
 		panel.stepChildren := steps;
 		panel.height := panel.height + 46;
 		panel.viewBounds := {left: 0, top: 0, right: 0, bottom: panel.height};
@@ -180,6 +211,7 @@
 		local reader := HostWordReaderTitle();
 		local chooser := HostWordChooserTitle();
 		HostUseWordsBy(:WordsByNow());
+		if HostCanLearnInk() then HostLearnInk(userConfiguration.hostLearnInk);
 		:AddToDeveloper();
 		if chooser then begin
 			HostUseWordChooser(userConfiguration.hostWordChooser);

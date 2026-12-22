@@ -2899,6 +2899,8 @@ TEditView::HandleWordUnit(TUnitPublic* unit)
 		if (textView != nil && textView->DerivedFrom(clParagraphView))
 			((TParagraphView*) textView)->SuggestWordBefore(offset, text);
 	}
+	if (view != nil)
+		HostLearnSettledWords();		// HOST ONLY (WordReader.h)
 	HUnlock(word);
 	DisposHandle(word);
 	return view != nil;
