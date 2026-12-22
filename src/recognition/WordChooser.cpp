@@ -613,10 +613,12 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 			bool said = false;
 			for (long j = 0; j < count; j++)
 				said = said || SameWord(words[j], ours[i]);
-			if (said)
-				continue;
 			char word[kMaxWord];
 			long ourKey = KeyOf(ours[i], word);
+			for (long j = 0; word[0] == 0 && j < i; j++)
+				said = said || SameWord(ours[j], ours[i]);		// (its better reading with a stray mark, "tomorrow'")
+			if (said)
+				continue;
 			keys[allKeys++] = ourKey;
 			double chance = Chance(ourKey, word);
 			double value = (scores[0] + kNotRosettas) / 100 - kLanguageWeight * chance

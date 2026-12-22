@@ -39,7 +39,10 @@ take no words, and passwords, which are not remembered as the word before either
 or a move to another place in the text is not seen (NOT YET).
 
 With "Words read by: Rosetta + Ink" in the Developer panel the readings of the project's own reader compete
-too (`ink-reader.md`, "Both readers together").
+too (`ink-reader.md`, "Both readers together").  One of them that is an earlier, likelier one with
+a stray mark, "tomorrow'" after "tomorrow", is left out: marks are passed over when a
+reading's chance is looked up, so it would count for as much, and a word not in the lists
+may then seem likelier than a known word that seldom follows the one before.
 
 ## Second thoughts
 

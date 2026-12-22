@@ -164,6 +164,10 @@ main(int argc, char** argv)
 	EXPECT(Choose({{"flushed", 91}, {"flashed", 120}}, {{"flashed", -0.2f}, {"flushed", -4}}) == "flashed");
 	// what it does not say in so many letters counts as said
 	EXPECT(Choose({{"Well.", 60}, {"Wall.", 60}}, {{"well", 1}}) == "Well.");
+	// its own best marks, not a stray one it hardly believes in
+	EXPECT(Choose({{"every", 0}}) == "every");
+	EXPECT(Choose({{"bmw", 472}, {"bnmw", 489}, {"bmW", 505}},
+				  {{"tomorrow", -3.71f}, {"tomorrow.", -6.69f}, {"tomorrow'", -12.26f}}) == "tomorrow");
 	// a number or a mark stands, whatever it and the words around say
 	EXPECT(Choose({{"2,", 134}, {"I,", 300}}, {{"I,", 0.4f}, {"Q,", -1.3f}}) == "2,");
 	EXPECT(Choose({{"?", 0}}, {{"I", -0.7f}, {"?", -1}}) == "?");
