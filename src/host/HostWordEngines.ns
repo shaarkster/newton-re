@@ -43,7 +43,9 @@
 // project's own ink reader (host/HostInkReader.h), the two together, the
 // machine's.  The machine's is the checkbox above; the ink reader's two are
 // userConfiguration.hostWordsBy.  "Compare the readers" shows each word to all
-// of them and logs what they read, until newton ends.  "Learn my handwriting"
+// of them and logs what they read, until newton ends.  "Read words left as ink"
+// has the two together read what Rosetta leaves as ink, when our reader is
+// fairly sure of a word (userConfiguration.hostRescueInk).  "Learn my handwriting"
 // has the ink reader learn from the words that are left as they were read, or put
 // right (userConfiguration.hostLearnInk, off until it is set;
 // host/HostInkReader.h), and "Forget my handwriting" undoes all of that.
@@ -172,8 +174,30 @@
 				 end});
 			panel.height := panel.height + 22;
 		end;
+		local line := top + (if HostWordChooserTitle() then 66 else 44);
+		local both := nil;
+		foreach c in choices do if c.value = 1 then both := true;
+		if both then begin
+			AddArraySlot(steps,
+				{_proto: @164,											// protoCheckbox
+				 viewBounds: {left: 10, top: line, right: -10, bottom: line + 18},
+				 viewJustify: 48,
+				 text: "Read words left as ink (experimental)",
+				 buttonValue: true,
+				 viewValue: nil,
+				 rescueSwitch: true,
+				 viewSetupFormScript: func() begin
+					viewValue := userConfiguration.hostRescueInk;
+					inherited:?viewSetupFormScript();
+				 end,
+				 valueChanged: func() begin
+					SetUserConfig('hostRescueInk, if viewValue then true else nil);
+					HostRescueInk(viewValue);
+				 end});
+			line := line + 22;
+			panel.height := panel.height + 22;
+		end;
 		if HostCanLearnInk() then begin
-			local line := top + (if HostWordChooserTitle() then 66 else 44);
 			AddArraySlot(steps,
 				{_proto: @164,											// protoCheckbox
 				 viewBounds: {left: 10, top: line, right: -10, bottom: line + 18},
@@ -211,6 +235,7 @@
 		local reader := HostWordReaderTitle();
 		local chooser := HostWordChooserTitle();
 		HostUseWordsBy(:WordsByNow());
+		HostRescueInk(userConfiguration.hostRescueInk);
 		if HostCanLearnInk() then HostLearnInk(userConfiguration.hostLearnInk);
 		:AddToDeveloper();
 		if chooser then begin

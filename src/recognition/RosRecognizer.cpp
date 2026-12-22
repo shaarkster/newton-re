@@ -168,10 +168,11 @@ AskWordReaders(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* sco
 	// (a password is for no reader: the machine's is another program)
 	if ((by == kWordsByRosetta && !compare) || !AreaTakesWords() || WritingPassword())
 		return false;
-	// what Rosetta leaves as ink stays ink unless the reader in use finds a word there
+	// what Rosetta leaves as ink stays ink unless the reader in use finds a word
+	// there (and with kWordsByBoth, unless that is wanted)
 	Boolean ink = count == 0 || scores[0] >= kWordReaderInkScore;
 	const SWordReader* used = by == kWordsByHost ? HostWordReader() : by == kWordsByRosetta ? nil : InkWordReader();
-	if (ink && (used == nil || by == kWordsByBoth))
+	if (ink && (used == nil || (by == kWordsByBoth && !(RescuingInk() && used->fChances))))
 		return false;
 	AskedReader asked[2];
 	long readers = 0;
@@ -259,7 +260,8 @@ AskWordReaders(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* sco
 		}
 		if (a->fState != kWordReaderAnswered)
 			a->fAnswer.fCount = 0;
-		Boolean use = a->fReader == used && a->fAnswer.fCount > 0 && (!ink || ReaderWordRescues(&a->fAnswer));
+		Boolean use = a->fReader == used && a->fAnswer.fCount > 0
+				   && (!ink || (by == kWordsByBoth ? ReaderWordRescuesSurely(&a->fAnswer) : ReaderWordRescues(&a->fAnswer)));
 		if (use)
 		{
 			taken = true;
@@ -267,7 +269,7 @@ AskWordReaders(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* sco
 		}
 		if (compare || RosTracing())
 			TraceReader(a, (unsigned long) strokes, count > 0 ? words[0] : "",
-						a->fReader != used ? "compared" : by == kWordsByBoth ? "chosen among" : use ? "'s taken" : "Rosetta's taken");
+						a->fReader != used ? "compared" : by == kWordsByBoth && !ink ? "chosen among" : use ? "'s taken" : "Rosetta's taken");
 	}
 	return taken;
 }
@@ -648,12 +650,12 @@ RosRecCheckWords(char** words, UniChar* scores, ULong strokes, ULong count)
 	Boolean answered = AskWordReaders(self, target, words, scores, count, by, &answer);
 	if (password)
 		ForgetWordBefore();
-	if (answered && !both)
+	// Rosetta's "????" for strokes it could not read is no alternative
+	Boolean rescued = answered && (count == 0 || scores[0] >= kWordReaderInkScore);
+	if (answered && (!both || rescued))
 	{
 		const char* merged[kWordReaderMaxWords + 10];
 		UniChar mergedScores[kWordReaderMaxWords + 10];
-		// Rosetta's "????" for strokes it could not read is no alternative
-		Boolean rescued = count == 0 || scores[0] >= kWordReaderInkScore;
 		long n = MergeReaderWords(&answer, words, scores, rescued ? 0 : (long) count, merged, mergedScores, kWordReaderMaxWords + 10);
 		for (long i = 0; rescued && i < n; i++)
 			mergedScores[i] = kWordReaderRescueScore;

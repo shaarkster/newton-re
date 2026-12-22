@@ -22,6 +22,11 @@
 					answers something, a letter mostly, for many a drawing;
 				  - the reading has a space in it: the strokes are one word.
 
+				With "Rosetta + Ink" what Rosetta leaves as ink stays ink,
+				unless "Read words left as ink" is on (hostRescueInk) and
+				our reader is fairly sure of a longer word
+				(ReaderWordRescuesSurely).
+
 				The choice is the `hostWordReader` slot of the user
 				configuration, a checkbox of the Handwriting Recognition slip
 				(host/HostWordEngines.ns), off until it is set.
@@ -101,6 +106,10 @@ const SWordReader*	InkWordReader(void);
 bool				CanReadWordsBy(long by);						// what that needs is there
 void				UseWordsBy(long by);							// Rosetta until called, or where it cannot
 long				WordsBy(void);
+// With kWordsByBoth, whether strokes Rosetta leaves as ink are shown to the ink
+// reader too (off until turned on; the others always are)
+void				RescueInk(bool on);
+bool				RescuingInk(void);
 // For experiments: every reader there is shown each word and its readings
 // are logged, whichever is used.  The writer waits for the slowest.
 void				CompareWordReaders(bool on);
@@ -121,6 +130,13 @@ long	MergeReaderWords(const WordReaderAnswer* answer, char** words, const unsign
 // Rosetta leaves as ink: two letters or more, with nothing among them but
 // apostrophes and hyphens, and perhaps punctuation after.
 bool	ReaderWordRescues(const WordReaderAnswer* answer);
+
+// The same, more careful, from a reader that has its readings' chances: four
+// letters or more, and a chance of e^-4 at least (docs/recognition/ink-reader.md,
+// "Words left as ink")
+const long	kSureRescueLetters	= 4;
+const float	kSureRescueChance	= -4;
+bool	ReaderWordRescuesSurely(const WordReaderAnswer* answer);
 
 // A MyScript "Text" result (the service's JSON) as readings: the label,
 // then the first word's candidates where what follows it is punctuation.

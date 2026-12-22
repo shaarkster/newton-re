@@ -115,6 +115,25 @@ the chooser it made two words of the first worse ("time",
 networks) newton's chooser chose as the experiment it was made from, but for three: two
 from its counts being rounded, one from a misspelling its counts leave out.
 
+## Words left as ink
+
+What Rosetta cannot read it leaves as ink (a score of 900 or worse), and with
+"Rosetta + Ink" our reader is not shown it: most of it is drawings, and our reader
+finds letters in anything.  "Read words left as ink (experimental)" in the Developer
+panel (`hostRescueInk` of the user configuration, off until ticked) shows it to our
+reader too, and its word is written when it has four letters or more and a chance of
+e^-4 at least (`ReaderWordRescuesSurely`).  Its log line ends "Ours's taken" or
+"Rosetta's taken" (the ink stays).  With "Ink Reader" alone any word of two letters
+or more is written, as it always was.
+
+Tried on one writer's words that had been left as ink (Boox, 2026-12-21): "evening",
+replayed at the pace it was written, stays ink without this and is "evening" with it;
+"stranger" passes the rule too, but "Newton" (e^-6.4) does not.  On the Boox itself
+(2026-12-22) "tomorrow" was read so and a drawing left alone.  Of a page of 36 drawings
+none passes the rule, with either network; Rosetta itself reads nearly all of them as
+letters, as it is meant to while the note's mode is Text.  In Shapes and Sketches
+Rosetta is not asked, so neither is our reader.
+
 ## Learning a hand
 
 An experiment, off until "Learn my handwriting (experimental)" is ticked in the

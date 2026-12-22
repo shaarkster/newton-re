@@ -17,12 +17,15 @@ static const SWordReader*	gInk = nil;
 static long					gBy = kWordsByRosetta;
 static bool					gComparing = false;
 static bool					gHostOn = false, gInkOn = false;
+static bool					gRescueInk = false;
 
 
 const SWordReader*	HostWordReader(void)			{ return gHost; }
 const SWordReader*	InkWordReader(void)				{ return gInk; }
 long				WordsBy(void)					{ return gBy; }
 bool				ComparingWordReaders(void)		{ return gComparing; }
+void				RescueInk(bool on)				{ gRescueInk = on; }
+bool				RescuingInk(void)				{ return gRescueInk; }
 
 
 static void
@@ -119,11 +122,13 @@ MergeReaderWords(const WordReaderAnswer* answer, char** words, const unsigned sh
 }
 
 
-bool
-ReaderWordRescues(const WordReaderAnswer* answer)
+// The letters of the best reading, 0 when it is not a word and perhaps
+// punctuation after it
+static long
+WordLetters(const WordReaderAnswer* answer)
 {
 	if (answer->fCount < 1)
-		return false;
+		return 0;
 	const unsigned char* p = (const unsigned char*) answer->fWords[0];
 	long letters = 0;
 	for (; *p != 0; p++)
@@ -137,7 +142,21 @@ ReaderWordRescues(const WordReaderAnswer* answer)
 		else if (letters == 0 || (*p != '\'' && *p != '-'))
 			break;
 	}
-	return letters >= 2 && strspn((const char*) p, ".,;:!?\"')") == strlen((const char*) p);
+	return strspn((const char*) p, ".,;:!?\"')") == strlen((const char*) p) ? letters : 0;
+}
+
+
+bool
+ReaderWordRescues(const WordReaderAnswer* answer)
+{
+	return WordLetters(answer) >= 2;
+}
+
+
+bool
+ReaderWordRescuesSurely(const WordReaderAnswer* answer)
+{
+	return WordLetters(answer) >= kSureRescueLetters && answer->fChances[0] >= kSureRescueChance;
 }
 
 

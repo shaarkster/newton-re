@@ -152,6 +152,15 @@ FHostUseSecondThoughts(RefArg /*rcvr*/, RefArg on)
 	return NILREF;
 }
 
+// HostRescueInk(on): with "Rosetta + Ink", our reader is shown what Rosetta
+// leaves as ink too (recognition/WordReader.h)
+static Ref
+FHostRescueInk(RefArg /*rcvr*/, RefArg on)
+{
+	RescueInk(NOTNIL(on));
+	return NILREF;
+}
+
 // HostSecondThought(was, now, word): as if the chooser had had one (a test's)
 static Ref
 FHostSecondThought(RefArg /*rcvr*/, RefArg was, RefArg now, RefArg word)
@@ -230,6 +239,7 @@ HostInstallWordEngines(void)
 		{ "HostWordChooserTitle", (void*) FHostWordChooserTitle, 0 },
 		{ "HostUseWordChooser", (void*) FHostUseWordChooser, 1 },
 		{ "HostUseSecondThoughts", (void*) FHostUseSecondThoughts, 1 },
+		{ "HostRescueInk", (void*) FHostRescueInk, 1 },
 		{ "HostSecondThought", (void*) FHostSecondThought, 3 },
 		{ "HostDoubtfulWord", (void*) FHostDoubtfulWord, 0 },
 		{ "HostCanLearnInk", (void*) FHostCanLearnInk, 0 },
