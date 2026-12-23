@@ -2,7 +2,8 @@
 	File:		host/HostInkReader.h
 
 	Contains:	The project's own reader of handwritten words
-				(recognition/InkReader.h) as the host's word reader
+				(InkReader.h, in a repository of its own:
+				cmake/InkReader.cmake) as the host's word reader
 				(recognition/WordReader.h), on a thread of its own at a
 				lower priority (docs/recognition/ink-reader.md).
 
@@ -11,13 +12,16 @@
 				non-commercial use): they are looked for in the directory
 				NEWTON_INKREADER names, else in inkreader/ beside the newton
 				program, as model.bin and words.tsv.  Without them there is
-				no reader.
+				no reader; nor is there one in a newton built without it
+				(-DNEWTON_INKREADER=ON builds it in).
 */
 
 #ifndef __HOSTINKREADER_H
 #define __HOSTINKREADER_H
 
 #include "WordReader.h"
+
+#if NEWTON_INKREADER
 
 // the reader when its files are there; nil when not
 const SWordReader*	HostInkReader(void);
@@ -33,5 +37,13 @@ void	HostInkLearn(bool on);
 bool	HostInkLearning(void);
 void	HostInkForget(void);			// the file as well
 long	HostInkWordsLearnt(void);		// -1 when the reader or the learning is off
+
+#else
+inline const SWordReader*	HostInkReader(void)				{ return nullptr; }
+inline void	HostInkReaderSetFile(const char* /*storePath*/)	{}
+inline void	HostInkLearn(bool /*on*/)						{}
+inline void	HostInkForget(void)								{}
+inline long	HostInkWordsLearnt(void)						{ return -1; }
+#endif
 
 #endif	/* __HOSTINKREADER_H */

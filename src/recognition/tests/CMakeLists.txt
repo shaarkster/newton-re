@@ -144,13 +144,16 @@ add_executable(test_WordReader test_WordReader.cpp)
 target_link_libraries(test_WordReader PRIVATE recognition)
 add_test(NAME recognition.WordReader COMMAND test_WordReader)
 
-# our own handwriting reader (InkReader.h) with a network made for the test,
-# which it leaves with a word list for host.NewtonWordsBy.  (InkReader.cpp
-# alone, without the Newton include paths, as recognition/tools' readink)
-add_executable(test_InkReader test_InkReader.cpp ../InkReader.cpp)
-file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/inkreader)
-add_test(NAME recognition.InkReader COMMAND test_InkReader ${CMAKE_CURRENT_BINARY_DIR}/inkreader)
-set_tests_properties(recognition.InkReader PROPERTIES FIXTURES_SETUP inkreader_files)
+# our own handwriting reader's test (its repository's: cmake/InkReader.cmake)
+# with a network made for it, which it leaves with a word list for
+# host.NewtonWordsBy
+if(NEWTON_INKREADER)
+    add_executable(test_InkReader ${INKREADER_ROOT}/full/test_InkReader.cpp)
+    target_link_libraries(test_InkReader PRIVATE inkreader_full)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/inkreader)
+    add_test(NAME recognition.InkReader COMMAND test_InkReader ${CMAKE_CURRENT_BINARY_DIR}/inkreader)
+    set_tests_properties(recognition.InkReader PROPERTIES FIXTURES_SETUP inkreader_files)
+endif()
 
 # a better choice among Rosetta's guesses (WordChooser.h), with the counts of English the repository has
 add_executable(test_WordChooser test_WordChooser.cpp)

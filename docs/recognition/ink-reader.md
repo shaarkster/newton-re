@@ -1,6 +1,7 @@
 # Our own handwriting reader
 
-The project's own reader of handwritten words (`recognition/InkReader.h`),
+The project's own reader of handwritten words (`full/InkReader.h` of the
+[ink reader's own repository](https://github.com/shaarkster/ink-reader)),
 meant in time to read the Newton's writing as well as Rosetta does or better.
 It is for experiments still, and off until chosen.  On a host that has its
 files, the Developer panel in Prefs has two more lines:
@@ -14,6 +15,23 @@ files, the Developer panel in Prefs has two more lines:
   word, and all their readings and times are logged.  One piece of writing then
   compares them all.  The writer waits for the slowest.  Off again when newton
   is started anew.
+
+## Building newton with it
+
+It is built in only when asked for (`src/cmake/InkReader.cmake`):
+
+    cmake -S src -B build/host -DNEWTON_INKREADER=ON
+
+- The build folder remembers the choice; the default is off.  Off, nothing of
+  the reader is in newton, and the Developer panel offers nothing of it.
+  Rosetta, MyScript and the word chooser are the same either way.
+- The reader is taken from `-DNEWTON_INKREADER_SOURCE=<folder>`, else from a
+  folder `ink-reader` beside newton-re or beside the folder newton-re is in, else
+  the version newton-re was tested with is fetched (while that repository is private,
+  this fails without the right to read it).  A folder with another version is
+  used, with a warning.
+- A tablet's build folder needs it on too, or the files `--inkreader` puts in
+  the package do nothing.
 
 Rosetta still says which strokes are a word and what is a drawing, so no
 choice is without it.
@@ -37,13 +55,13 @@ touches no object heap, so it can run on a thread of its own.
 ## Its files (not in the repository)
 
 - `model.bin`: the network, written from a trained PyTorch model by
-  `tools/recognition/inkreader_model.py` (its header gives the format).  The
+  the reader's `tools/full_model.py` (its header gives the format).  The
   network so far was trained on the BRUSH set of handwriting, which is for
   non-commercial use only, so no trained network goes into the repository.
 - `words.tsv`: the words it may read, a `word<TAB>bonus` line each, the bonus
   the natural logarithm of a frequent word's advantage (`word` alone has
   none), and at the end `<TAB>count`, how many words there are.
-  `tools/recognition/inkreader_words.py` writes it from such lines, or
+  The reader's `tools/full_words.py` writes it from such lines, or
   (`--lexicons romsrc/lexicons`) from the Newton's own word lists, which is
   how the list in use is made (byte for byte, ctest `tools.InkReaderWords`).
 
@@ -188,7 +206,9 @@ known: how other writers fare, and what weeks of learning do.
 
 ## Tools and tests
 
-- `readink model.bin words.tsv file.strokes...` (`recognition/tools/readink.cpp`):
+(In a build with the reader; `readink` is `build/host/recognition/tools/readink`.)
+
+- `readink model.bin words.tsv file.strokes...` (the reader's `full/readink.cpp`):
   each file's reading and how long it took, with the median at the end;
   `-` for the words reads letter by letter; `--chances` prints the letters'
   chances; `--learn` goes through a list of words and what they say, learning

@@ -24,8 +24,9 @@ if(Python3_FOUND)
     set_tests_properties(tools.RosettaCalls PROPERTIES PASS_REGULAR_EXPRESSION "test_rosettacalls: all passed")
 endif()
 
-# readink: our own handwriting reader (recognition/InkReader.h) on files of
-# strokes - its answers and how long each took (docs/recognition/ink-reader.md).
-# (InkReader.cpp alone, without the Newton include paths: readink's <string>
-# and <vector> would reach intl/Locale.h on a case-insensitive file system)
-add_executable(readink readink.cpp ../InkReader.cpp)
+# readink: our own handwriting reader on files of strokes - its answers and
+# how long each took (docs/recognition/ink-reader.md)
+if(NEWTON_INKREADER)
+    add_executable(readink ${INKREADER_ROOT}/full/readink.cpp)
+    target_link_libraries(readink PRIVATE inkreader_full)
+endif()

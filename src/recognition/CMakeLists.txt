@@ -50,7 +50,6 @@ add_library(recognition STATIC
     RecogTrace.cpp
     WordChooser.cpp
     WordReader.cpp
-    InkReader.cpp
     RosettaCalls.cpp
     RosStrokes.cpp
     WordTails.cpp

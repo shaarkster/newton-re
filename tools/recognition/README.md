@@ -93,24 +93,15 @@ python3 tools/recognition/wordcounts.py eng_sentences.tsv.bz2 -o src/recognition
 
 Python 3 only, no packages.
 
-## `inkreader_words.py` - our own handwriting reader's word list
+## `test_inkreader_words.py` - our own handwriting reader's word list
 
-**Purpose.**  Writes `words.tsv` as `src/recognition/InkReader.cpp` reads it
-(`docs/recognition/ink-reader.md`): checked, without bonuses of nothing, and
-ended by the number of words, by which a list cut short is known.
+**Purpose.**  Checks that the reader's word list tool (`tools/full_words.py` in
+its own repository, `docs/recognition/ink-reader.md`) makes the list in use from
+the Newton's own word lists, and refuses a damaged one (ctest
+`tools.InkReaderWords`, in a build with the reader).
 
-**Input.**  A file of `word<TAB>bonus` lines (`word` alone: no bonus); a list
-it wrote before may be given again.  **Output.**  The list; the number of
-words and bytes are printed.
-
-Or, with `--lexicons romsrc/lexicons`, the list made from the Newton's own
-word lists, as the one in use (73,831 words): every list but the six that
-are no words (letters, symbols, prefixes, suffixes, the empty one), in small
-letters, without what the reader's alphabet cannot spell (other languages'
-accented words); a word on the list of frequent words gets 1.5 x its class
-(`--frequent`).  Test: `test_inkreader_words.py` (ctest `tools.InkReaderWords`).
+**Input.**  The tool; `romsrc/lexicons`.  **Output.**  unittest's.
 
 ```sh
-python3 tools/recognition/inkreader_words.py words.txt -o words.tsv
-python3 tools/recognition/inkreader_words.py --lexicons romsrc/lexicons -o words.tsv
+python3 tools/recognition/test_inkreader_words.py ../../ink-reader/tools/full_words.py
 ```

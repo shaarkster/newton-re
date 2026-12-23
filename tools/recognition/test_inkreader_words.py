@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Tests of inkreader_words.py (ctest tools.InkReaderWords).
+"""Test of the ink reader's word list tool (ctest tools.InkReaderWords): tools/full_words.py in its repository.
 
 The list made from the Newton's own word lists is the one in use since
 2026-12-15: its size, its frequent words' bonuses, nothing outside the
 reader's alphabet; a damaged list is refused.
-Invocation (from the checkout): python3 tools/recognition/test_inkreader_words.py
+Invocation: python3 tools/recognition/test_inkreader_words.py <ink-reader>/tools/full_words.py
 """
 import subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TOOL = ROOT / 'tools/recognition/inkreader_words.py'
+TOOL = sys.argv.pop(1) if len(sys.argv) > 1 else sys.exit(__doc__)
 
 
 def run(*args):

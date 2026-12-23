@@ -9,6 +9,17 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-23: The ink reader in a repository of its own
+
+The reader (`InkReader.h`/`.cpp`, its test, `readink`, the tools that make its
+two files) went to a repository of its own, which the package for
+real Newtons shares.  newton is built with it only on request,
+`-DNEWTON_INKREADER=ON` (`src/cmake/InkReader.cmake`; `docs/recognition/ink-reader.md`,
+"Building newton with it"); off, `host/HostInkReader.h` answers that there is no
+reader, and nothing that calls it differs.  Checked: built on, the same
+readings and chances for 252 saved words as before; built off, none of the reader in
+newton and the other tests as with it on.
+
 ## 2026-12-21: The window's look at a display being drawn in
 
 Newton fell over on the Boox (a signal 0xb in `RenderThread`) as a page of the
