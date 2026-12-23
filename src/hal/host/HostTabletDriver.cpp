@@ -50,6 +50,7 @@
 #include "Screen.h"
 #include "Ports.h"
 #include "PenSamples.h"
+#include "Host.h"			// HostMonotonicNanoseconds
 
 #include <atomic>
 #include <math.h>
@@ -84,6 +85,7 @@ public:
 	void			ReturnTabletToConsciousness(ULong a, ULong b, ULong c);
 
 	ULong			Convert(long rawX, long rawY);		// a raw reading as a sample word
+	void			PutSample(long x8, long y8);		// the pen at a place of the window, in the buffer
 	void			Sample(void);						// the sampling interrupt
 
 	Calibration		fCalibration;
@@ -124,6 +126,12 @@ static Int64				gTapGiveUpAt;
 // the samples' points kept for HostTabletNextSample (PenSamples.h)
 static THostPenSamples		gPenSamples;
 static std::atomic<bool>	gKeepSamples(false);
+
+// the places of a pen handed over in batches (HostTabletRawPenMoveAt), and
+// when the last batch came (ns; 0: the pen's window tells only where it is)
+static THostPenBatches		gPenBatches;
+static std::atomic<unsigned long long>	gBatchedAt(0);
+const unsigned long long	kPenRests = 40000000ULL;	// a pen that has not moved for longer than a screen frame rests
 
 // the calibration screen's targets (TInker::GetRawPoint tells them)
 static std::atomic<bool>	gAutoCalibrate(false);
@@ -252,6 +260,26 @@ TMainTabletDriver::WakeUp(void)
 {
 	if (fState == kTabletStateShutDown)
 		fState = kTabletStateIdle;
+	long x8, y8;
+	while (gPenBatches.Take(&x8, &y8)) {}		// (of a stroke nobody sampled)
+}
+
+
+// the pen at a place of the window, put in the tablet buffer
+void
+TMainTabletDriver::PutSample(long x8, long y8)
+{
+	long rawX, rawY;
+	RawReading(x8, y8, &rawX, &rawY);
+	ULong word = Convert(rawX, rawY);
+	TBCInsertTabletSample(word, 0);
+	if (gKeepSamples.load(std::memory_order_relaxed))
+	{
+		if (fDoingCalibration)
+			gPenSamples.Break();			// (the word is the raw pair: no point)
+		else
+			gPenSamples.Put((ULong32) word);
+	}
 }
 
 
@@ -408,9 +436,14 @@ TMainTabletDriver::Sample(void)
 			gRawDown.store(false);
 	}
 
+	long x8, y8;
 	if (fState == kTabletStateBypassed || fState == kTabletStateShutDown)
+	{
+		while (gPenBatches.Take(&x8, &y8)) {}
 		return;
+	}
 	Boolean down = gRawDown.load();
+	Boolean lifted = !down;			// (seen before the batches are taken: what comes after goes with the next sample)
 	if (!down && gRawDowns.load() != 0 && !fPenInBuffer)
 		down = true;			// (a tap that came and went between two samples still makes a stroke)
 	if (down && !fPenInBuffer)
@@ -423,19 +456,23 @@ TMainTabletDriver::Sample(void)
 	}
 	if (fPenInBuffer)
 	{
-		long rawX, rawY;
-		RawReading(gRawX.load(), gRawY.load(), &rawX, &rawY);
-		ULong word = Convert(rawX, rawY);
-		TBCInsertTabletSample(word, 0);
-		if (gKeepSamples.load(std::memory_order_relaxed))
+		// what came in batches since the last sample; then where the pen is,
+		// unless its next batch is on the way or it has just been put
+		long lastX8 = -1, lastY8 = -1;
+		while (gPenBatches.Take(&x8, &y8))
 		{
-			if (fDoingCalibration)
-				gPenSamples.Break();			// (the word is the raw pair: no point)
-			else
-				gPenSamples.Put((ULong32) word);
+			PutSample(x8, y8);
+			lastX8 = x8;
+			lastY8 = y8;
 		}
+		unsigned long long batched = gBatchedAt.load();
+		x8 = gRawX.load();
+		y8 = gRawY.load();
+		if (batched == 0 || (lifted ? x8 != lastX8 || y8 != lastY8
+									: lastX8 < 0 && HostMonotonicNanoseconds() - batched >= kPenRests))
+			PutSample(x8, y8);
 	}
-	if (!gRawDown.load() && fPenInBuffer)
+	if (lifted && fPenInBuffer)
 	{
 		gRawDowns.store(0);
 		TBCInsertTabletSample(kTabletPenUp, Now());
@@ -481,8 +518,8 @@ HostTabletRawPenMove(long x, long y)
 }
 
 
-void
-HostTabletRawPenDownFine(long x8, long y8)
+static void
+PenDownRaw(long x8, long y8)
 {
 	HostNoteUserActivity();
 	gRawX.store(x8);
@@ -493,9 +530,47 @@ HostTabletRawPenDownFine(long x8, long y8)
 }
 
 
+// (ms: the driver's sampling interval)
+static double
+SampleInterval(void)
+{
+	TMainTabletDriver* driver = gHostTabletDriver;
+	return (driver != nil ? driver->fSampleRate : 0xb400) / 3686.4;
+}
+
+
+void
+HostTabletRawPenDownAt(long x8, long y8, double ms)
+{
+	gPenBatches.Down(x8, y8, ms, SampleInterval());
+	gBatchedAt.store(HostMonotonicNanoseconds());
+	PenDownRaw(x8, y8);
+}
+
+
+void
+HostTabletRawPenMoveAt(long x8, long y8, double ms)
+{
+	HostNoteUserActivity();
+	gRawX.store(x8);
+	gRawY.store(y8);
+	gPenBatches.Move(x8, y8, ms, SampleInterval());
+	gBatchedAt.store(HostMonotonicNanoseconds());
+}
+
+
+void
+HostTabletRawPenDownFine(long x8, long y8)
+{
+	gBatchedAt.store(0);
+	PenDownRaw(x8, y8);
+}
+
+
 void
 HostTabletRawPenMoveFine(long x8, long y8)
 {
+	gBatchedAt.store(0);
 	HostNoteUserActivity();
 	gRawX.store(x8);
 	gRawY.store(y8);

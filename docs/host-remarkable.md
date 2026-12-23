@@ -742,7 +742,8 @@ session".)  Each app's `run.sh` records the pen the Newton is given to
 desktop `src/host/demo/penreplay.ns` (`HostPenReplay`) plays one back
 through the same pen path over a copy of the tablet's store, and
 `NEWTON_PENREPLAY_WHOLE=1` cuts the points to whole pixels as the window did
-before it passed eighths on.
+before it passed eighths on (`NEWTON_PENREPLAY_BATCH`: `docs/host-android.md`,
+"A pen in batches").
 
 (From 2026-12-19 strokes made while the mail account's form is open are left
 out: `docs/host-settings.md`, "Passwords".)

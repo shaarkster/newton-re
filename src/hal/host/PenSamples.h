@@ -8,7 +8,9 @@
 				Host only: no ROM counterpart.  Written by the sampling
 				interrupt, read by one other thread; a fixed ring, so a
 				reader fallen behind loses points, never memory, and the
-				line starts again after the gap.  Test: hal.PenSamples.
+				line starts again after the gap.  THostPenBatches, the other
+				way about: a window's batches of pen places kept for the
+				sampling interrupt.  Test: hal.PenSamples.
 */
 
 #ifndef __HOSTPENSAMPLES_H
@@ -63,6 +65,42 @@ private:
 	Point					fPoints[kPoints];
 	std::atomic<unsigned>	fWritten{0}, fRead{0};
 	bool					fStarts = true;		// (the writer's)
+};
+
+
+// The places of a pen whose window hands them over in batches, one a screen
+// frame (Android), with the time of each: kept a sampling interval apart until
+// the sampling interrupt takes them.  Looking only at where the pen is now, the
+// interrupt found the same place twice and never saw the rest of a batch.
+// The window's thread writes, the sampling interrupt reads.
+class THostPenBatches
+{
+public:
+	// a stroke's first place
+	void	Down(long x8, long y8, double ms, double interval)
+	{
+		fDue = ms;
+		fPoints.Break();
+		Move(x8, y8, ms, interval);
+	}
+
+	// the next, kept when the interval has gone by since the last kept
+	void	Move(long x8, long y8, double ms, double interval)
+	{
+		if (ms < fDue)
+			return;
+		// (on the beat while the pen keeps moving, so that the rate is the interval's)
+		fDue = ms - fDue < interval ? fDue + interval : ms + interval;
+		fPoints.Put((Clamp(x8) << 18) | (Clamp(y8) << 4));
+	}
+
+	bool	Take(long* x8, long* y8)	{ bool starts; return fPoints.Get(x8, y8, &starts); }
+
+private:
+	static uint32_t	Clamp(long v)		{ return v < 0 ? 0 : v > 0x3fff ? 0x3fff : (uint32_t) v; }
+
+	THostPenSamples		fPoints;
+	double				fDue = 0;			// (ms; the writer's)
 };
 
 #endif	/* __HOSTPENSAMPLES_H */

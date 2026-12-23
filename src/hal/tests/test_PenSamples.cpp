@@ -62,6 +62,40 @@ main()
 		EXPECT(samples.Get(&x8, &y8, &starts) && x8 == (i & 0x3fff));
 	}
 
+	// a pen in batches: 2 ms apart, a batch each 22 ms, looked at each 12.5 ms:
+	// each place once, a sampling interval apart, none left behind
+	static THostPenBatches pen;
+	EXPECT(!pen.Take(&x8, &y8));
+	const double interval = 12.5;
+	pen.Down(100, 50, 1000, interval);
+	long taken = 0, last = -1;
+	bool apart = true;
+	double looked = 1000;
+	for (long ms = 2; ms <= 2200; ms += 2)
+	{
+		pen.Move(100 + ms, 50, 1000 + ms, interval);
+		if (ms % 22 != 0)
+			continue;
+		for (; looked <= 1000 + ms; looked += interval)
+			while (pen.Take(&x8, &y8))
+			{
+				apart = apart && y8 == 50 && (last < 0 ? x8 == 100 : x8 - last >= 12 && x8 - last <= 14);
+				last = x8;
+				taken++;
+			}
+	}
+	EXPECT(apart);
+	EXPECT(taken >= 174 && taken <= 177);		// (2.2 s at 80 a second)
+
+	// a pen that stops and goes on: kept at once, and no burst to catch up
+	pen.Move(5000, 50, 9000, interval);
+	pen.Move(5001, 50, 9002, interval);
+	EXPECT(pen.Take(&x8, &y8) && x8 == 5000 && !pen.Take(&x8, &y8));
+
+	// off the window's edge; the next stroke's first place is always kept
+	pen.Down(-3, 20000, 9003, interval);
+	EXPECT(pen.Take(&x8, &y8) && x8 == 0 && y8 == 0x3fff);
+
 	if (failures == 0)
 		printf("test_PenSamples: all passed\n");
 	else

@@ -309,6 +309,27 @@ HostWindowPenMoveFine(long x8, long y8)
 	HostTabletRawPenMoveFine(x8, y8);
 }
 
+// the same with the time of each (ms), from a window given them in batches
+// (host/android/HostWindow.cpp)
+void
+HostWindowPenDownAt(long x8, long y8, double ms)
+{
+	if (HostPowerAsleep())
+	{
+		PenWakes(x8, y8);
+		return;
+	}
+	HostTabletRawPenDownAt(x8, y8, ms);
+}
+
+void
+HostWindowPenMoveAt(long x8, long y8, double ms)
+{
+	if (PenStillWaking())
+		return;
+	HostTabletRawPenMoveAt(x8, y8, ms);
+}
+
 // where the Newton will put a window point, the pen calibration applied
 void
 HostWindowCalibrated8(long x8, long y8, long* cx8, long* cy8)

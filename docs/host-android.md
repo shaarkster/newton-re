@@ -247,6 +247,21 @@ for `src/host/demo/penreplay.ns` at `--display <width>x<height>`;
 Neither file has anything written while the mail account's form is open
 (`docs/host-settings.md`, "Passwords"): a session played back has a gap there.
 
+**A pen in batches (2026-12-23).**  Android hands the pen's places over in
+batches, one a screen frame: about 22 ms apart on the Boox Note Mini C, ten or
+so places in each.  The tablet driver samples each 12.5 ms and saw only the
+last of a batch, so 44-47% of the points of the ink written there were the one
+before again.  The window now gives each place with its time
+(`HostTabletRawPenMoveAt`), and the driver takes them all, a sampling interval
+apart (`THostPenBatches`, `hal/host/PenSamples.h`); a pen that has not moved
+for 40 ms is sampled where it rests, as before.  45 s of real writing (85
+strokes) replayed in 22 ms batches: repeats 47% before, 11% after (that pen
+stood still 9% of the time).  On the Boox itself, eight Writing Collector
+sentences: 46% in the five before, 9% in the three after; 76 different places
+a second, not 46.
+`NEWTON_PENREPLAY_BATCH=22` replays a pen log so on the desktop,
+`NEWTON_PENREPLAY_LATEST=1` with it as before the change.
+
 The pen file keeps more than the Newton is given (2026-12-16, for training
 handwriting recognisers - `newton-re_data/ideas/own-recognizer.md`):
 

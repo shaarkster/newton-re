@@ -53,6 +53,8 @@
 extern "C" {
 void	HostWindowPenDownFine(long x8, long y8);
 void	HostWindowPenMoveFine(long x8, long y8);
+void	HostWindowPenDownAt(long x8, long y8, double ms);
+void	HostWindowPenMoveAt(long x8, long y8, double ms);
 void	HostWindowPenUp(void);
 void	HostWindowClosed(void);
 void	HostWindowThreadStarted(void);
@@ -247,22 +249,24 @@ static std::atomic<bool>		gFingerIsPen(true);		// the Screen panel's "A finger i
 // Screen panel's "The pen's eraser writes too" is off.
 static std::atomic<bool>		gEraserIsPen(true);
 static long long				gFingerDownAt = 0;		// when the finger held back went down; 0: none held
-static std::vector<long>		gFingerHeld;			// its points meanwhile, x8 y8 pairs, the first its down
+struct FingerPoint { long x8, y8; double ms; };
+static std::vector<FingerPoint>	gFingerHeld;			// its points meanwhile, the first its down
 
 // the pen given to the Newton, and to the recording when one is being made
-// (HostPenRecord.h: the Developer panel's "Log handwriting")
+// (HostPenRecord.h: the Developer panel's "Log handwriting"); ms: when the
+// pen was there, on the event clock
 static void
-PenGivenDown(long x8, long y8, const HostPenSample* sample = nullptr)
+PenGivenDown(long x8, long y8, double ms, const HostPenSample* sample = nullptr)
 {
 	HostPenRecordDown(x8, y8, gWidth.load(), gHeight.load(), sample);
-	HostWindowPenDownFine(x8, y8);
+	HostWindowPenDownAt(x8, y8, ms);
 }
 
 static void
-PenGivenMove(long x8, long y8, const HostPenSample* sample = nullptr)
+PenGivenMove(long x8, long y8, double ms, const HostPenSample* sample = nullptr)
 {
 	HostPenRecordMove(x8, y8, sample);
-	HostWindowPenMoveFine(x8, y8);
+	HostWindowPenMoveAt(x8, y8, ms);
 }
 
 // what the recording keeps of an event's pointer 0 besides where it is: its
@@ -304,14 +308,14 @@ static void
 FingerDeliver(void)
 {
 	gFingerDownAt = 0;
-	if (gFingerHeld.size() < 2)
+	if (gFingerHeld.empty())
 		return;
 	gPenTool = 2;
 	gPenDown.store(true);
 	WakeRender();
-	PenGivenDown(gFingerHeld[0], gFingerHeld[1]);
-	for (size_t i = 2; i + 1 < gFingerHeld.size(); i += 2)
-		PenGivenMove(gFingerHeld[i], gFingerHeld[i + 1]);
+	PenGivenDown(gFingerHeld[0].x8, gFingerHeld[0].y8, gFingerHeld[0].ms);
+	for (size_t i = 1; i < gFingerHeld.size(); i++)
+		PenGivenMove(gFingerHeld[i].x8, gFingerHeld[i].y8, gFingerHeld[i].ms);
 	gFingerHeld.clear();
 }
 
@@ -384,8 +388,7 @@ HostAndroidInput(AInputEvent* event)
 			gFingerDownAt = now;
 			gFingerHeld.clear();
 			PenAt(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0), &x8, &y8);
-			gFingerHeld.push_back(x8);
-			gFingerHeld.push_back(y8);
+			gFingerHeld.push_back({x8, y8, now / 1e6});
 			return 1;
 		}
 		if (gFingerDownAt != 0)
@@ -395,12 +398,10 @@ HostAndroidInput(AInputEvent* event)
 				for (size_t i = 0, n = AMotionEvent_getHistorySize(event); i < n; i++)
 				{
 					PenAt(AMotionEvent_getHistoricalX(event, 0, i), AMotionEvent_getHistoricalY(event, 0, i), &x8, &y8);
-					gFingerHeld.push_back(x8);
-					gFingerHeld.push_back(y8);
+					gFingerHeld.push_back({x8, y8, AMotionEvent_getHistoricalEventTime(event, i) / 1e6});
 				}
 				PenAt(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0), &x8, &y8);
-				gFingerHeld.push_back(x8);
-				gFingerHeld.push_back(y8);
+				gFingerHeld.push_back({x8, y8, now / 1e6});
 				if (now - gFingerDownAt >= kFingerSettle)
 					FingerDeliver();
 				return 1;
@@ -436,7 +437,7 @@ HostAndroidInput(AInputEvent* event)
 		gPenTool = stylus ? 1 : 2;
 		gPenDown.store(true);
 		WakeRender();
-		PenGivenDown(x8, y8, PenSampleOf(event, -1, &sample));
+		PenGivenDown(x8, y8, now / 1e6, PenSampleOf(event, -1, &sample));
 		return 1;
 	case AMOTION_EVENT_ACTION_MOVE:
 		if (!gPenDown.load())
@@ -445,10 +446,10 @@ HostAndroidInput(AInputEvent* event)
 		for (size_t i = 0, n = AMotionEvent_getHistorySize(event); i < n; i++)
 		{
 			PenAt(AMotionEvent_getHistoricalX(event, 0, i), AMotionEvent_getHistoricalY(event, 0, i), &x8, &y8);
-			PenGivenMove(x8, y8, PenSampleOf(event, (long) i, &sample));
+			PenGivenMove(x8, y8, AMotionEvent_getHistoricalEventTime(event, i) / 1e6, PenSampleOf(event, (long) i, &sample));
 		}
 		PenAt(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0), &x8, &y8);
-		PenGivenMove(x8, y8, PenSampleOf(event, -1, &sample));
+		PenGivenMove(x8, y8, now / 1e6, PenSampleOf(event, -1, &sample));
 		return 1;
 	case AMOTION_EVENT_ACTION_UP:
 	case AMOTION_EVENT_ACTION_CANCEL:

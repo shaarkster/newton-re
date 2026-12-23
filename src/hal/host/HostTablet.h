@@ -49,6 +49,8 @@ void	HostTabletRawPenDown(long x, long y);				// the pen on the window (pixels; 
 void	HostTabletRawPenMove(long x, long y);
 void	HostTabletRawPenDownFine(long x8, long y8);		// the same in eighths of a pixel: a window on a panel finer than the display (the reMarkable's, at 2x)
 void	HostTabletRawPenMoveFine(long x8, long y8);
+void	HostTabletRawPenDownAt(long x8, long y8, double ms);	// the same from a window given the pen's places in batches: when the pen was there (ms, any steady clock), so that none is lost
+void	HostTabletRawPenMoveAt(long x8, long y8, double ms);
 void	HostTabletRawPenUp(void);
 // Where the Newton will put a point of the window (eighths of a pixel): the
 // panel's reading of it turned by the pen calibration (Align Pen) as the
