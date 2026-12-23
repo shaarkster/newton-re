@@ -91,8 +91,10 @@ With "Rosetta + Ink" (there when the word chooser's counts are too) the word cho
 (`word-chooser.md`) chooses among Rosetta's readings, ours and its own
 repairs, "Choose words that fit" ticked or not.  To its sum for a
 word it adds 0.2 times how far the word is under our best reading (natural
-logarithms; 8 at most, and for a word we do not have).  A word only we have
-counts as 150 over Rosetta's best score.  Two readings are the same word when their letters
+logarithms; 8 at most, and for a word we do not have; up to 12 the surer we are of our
+best, by its chance above e^-2).  A word only we have
+counts as 150 over Rosetta's best score, and letters of Rosetta's with an accent or a mark that no
+English word has ("/eHace") are as unlikely as any letters that are no word.  Two readings are the same word when their letters
 and figures are, capitals and marks aside.
 
 Left to Rosetta alone: a first guess without a letter in it (a number, a
@@ -114,6 +116,11 @@ the chooser it made two words of the first worse ("time",
 "went") and one of the second ("and").  On all 971 choices tried (with two
 networks) newton's chooser chose as the experiment it was made from, but for three: two
 from its counts being rounded, one from a misspelling its counts leave out.
+
+How sure we are, and the letters with odd marks, count since 2026-12-22 (chosen on 848 words of the
+same writer's, six sittings).  With the network in use it puts five of them right
+("conversations", "writing", "one.", "only", "after") and none wrong; on 226 later words
+the score stays 213.  With the network not tuned to the writer it also loses one ("But").
 
 ## Words left as ink
 

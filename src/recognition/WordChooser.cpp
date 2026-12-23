@@ -31,13 +31,15 @@ const long		kRepairedGuesses	= 5;
 // ... and with another reader's readings (docs/recognition/ink-reader.md)
 const double	kOursWeight			= 0.2;		// a natural logarithm under its best reading
 const double	kNotOurs			= 8;		// how far under it a word it does not have is, and the most any is
+const double	kSureFrom			= -2;		// ... a word it does not have is further under the surer it is of
+const double	kSureMost			= 4;		//     its best one: by its chance above this, and at most so much
 const double	kNotRosettas		= 150;		// over Rosetta's best, what a word only the other has scores
 
 // ... and with the word after (docs/recognition/word-chooser.md, "Second thoughts")
 const long		kKept				= 12;		// of a word's readings
 const double	kMostSentence		= 2.5;		// what a neighbour can change a reading's value by, about
 
-enum { kNone = -1, kMixed = -2 };	// in place of a word's number: no word; letters and digits
+enum { kNone = -1, kMixed = -2, kGarbled = -3 };	// in place of a word's number: no word; letters and digits; IsGarbled
 
 static uint8_t*			gFile = nullptr;
 static const char**		gWords = nullptr;		// sorted
@@ -263,11 +265,31 @@ KeyOf(const char* guess, char* word)
 }
 
 
+// Letters with a mark or an accent among them that no English word has ("/eHace",
+// "cmnersah" with an accent): as unlikely as letters that are no word.  Only with another
+// reader's readings: Rosetta's alone may have nothing better.
+static bool
+IsGarbled(const char* guess)
+{
+	bool letters = false, odd = false;
+	for (; *guess != 0; guess++)
+	{
+		if (IsDigit(*guess))
+			return false;
+		letters = letters || IsLetter(Lower(*guess));
+		odd = odd || (unsigned char) *guess >= 128 || strchr("/*<>{}[]|~_+=\\^#%$!`", *guess) != nullptr;
+	}
+	return letters && odd;
+}
+
+
 // The natural logarithm of the chance of the word after `prior`, falling
 // back on how common it is; `isWord`: it is written as a word is
 static double
 ChanceAfter(long prior, long key, bool isWord)
 {
+	if (key == kGarbled)
+		return log(0.02 / gTotal);
 	if (!isWord && key != gNumber)
 		return log(kOddChance) - (key == kMixed ? kMixedPenalty : 0);
 	bool listed = key >= 0 && (gListed[key] || key == gNumber);
@@ -538,11 +560,14 @@ SameWord(const char* a, const char* b)
 static double
 FarFromOurs(const char* word, const char* const* ours, const float* chances, long ourCount)
 {
-	double far = kNotOurs;
+	if (ourCount < 1)
+		return 0;
+	double sure = chances[0] - kSureFrom;
+	double far = kNotOurs + (sure < 0 ? 0 : sure > kSureMost ? kSureMost : sure);
 	for (long i = 0; i < ourCount; i++)
 		if (chances[0] - chances[i] < far && SameWord(word, ours[i]))
 			far = chances[0] - chances[i];
-	return ourCount > 0 ? far : 0;
+	return far;
 }
 
 
@@ -595,6 +620,8 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		{
 			char word[kMaxWord];
 			keys[i] = KeyOf(words[i], word);
+			if (ourCount > 0 && keys[i] == kNone && word[0] == 0 && IsGarbled(words[i]))
+				keys[i] = kGarbled;
 			double chance = Chance(keys[i], word);
 			double value = scores[i] / 100.0 - kLanguageWeight * chance
 						 + kOursWeight * FarFromOurs(words[i], ours, chances, ourCount);

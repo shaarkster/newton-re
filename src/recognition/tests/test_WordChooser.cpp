@@ -168,6 +168,20 @@ main(int argc, char** argv)
 	EXPECT(Choose({{"every", 0}}) == "every");
 	EXPECT(Choose({{"bmw", 472}, {"bnmw", 489}, {"bmW", 505}},
 				  {{"tomorrow", -3.71f}, {"tomorrow.", -6.69f}, {"tomorrow'", -12.26f}}) == "tomorrow");
+	// a word it is sure of, over a repair it does not have; the repair when it is unsure
+	for (float best : {4.39f, -6.f})
+	{
+		ForgetWordBefore();
+		EXPECT(Choose({{"spare", 0}}) == "spare");
+		EXPECT(Choose({{"6ne.", 200}, {"bne.", 200}, {"0ne.", 273}, {"fne.", 307}, {"6se.", 318}, {"brie.", 329}},
+					  {{"one.", best}, {"one,", best - 3.73f}, {"one", best - 3.83f}}) == (best > 0 ? "one." : "me."));
+	}
+	ForgetWordBefore();
+	// Rosetta's letters with an accent or a mark no English word has are no better than
+	// other letters that are no word; without another reader they are left
+	EXPECT(Choose({{"on", 0}}) == "on");
+	EXPECT(Choose({{"cmnersah\x9ds", 91}}, {{"conversations", -0.8f}, {"conversations,", -5.1f}}) == "conversations");
+	EXPECT(Choose({{"cmnersah\x9ds", 91}}) == "cmnersah\x9ds");
 	// a number or a mark stands, whatever it and the words around say
 	EXPECT(Choose({{"2,", 134}, {"I,", 300}}, {{"I,", 0.4f}, {"Q,", -1.3f}}) == "2,");
 	EXPECT(Choose({{"?", 0}}, {{"I", -0.7f}, {"?", -1}}) == "?");
