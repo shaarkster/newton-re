@@ -1,0 +1,26 @@
+// A soup copied off by the desktop: the Connection application's autodock
+// started (a serial connection, the host's serial port a TCP socket), and
+// tools/dock/dock.py --soup at the other end docks and copies the System
+// soup ('snds').  ctest host.NewtonDockSoup:
+//
+//   python tools/dock/dock.py --soup System -o system-soup.nsof \
+//       --spawn build/host/host/newton --serial-port 0 \
+//       --headless 120 --script src/host/demo/dock-soup.ns
+
+HostInclude("common.ns");			// waitFor
+
+dsConnection := GetRoot().Connection;
+dsConnection:ConnectionPrefsWrite('autoDockAddr, {type: 'serial});
+Print("dock-soup: autodock");
+dsConnection:autodock();
+
+dsConnected := nil;
+call waitFor with ("dock-soup: the connection",
+	func() begin
+		if dsConnection.theEndpoint and dsConnection.theEndpoint.connected then dsConnected := true;
+		dsConnected and not (dsConnection.theEndpoint and dsConnection.theEndpoint.connected and dsConnection.theEndpoint.conncobject)
+	end,
+	func() begin
+		Print("dock-soup: done");
+		HostQuit();
+	end, 150);

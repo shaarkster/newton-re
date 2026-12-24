@@ -55,15 +55,6 @@ the way are all in `docs/work-log.md`.
 
 ## In progress
 
-- **Handwriting collection (2026-12-18):** `tools/hwcollect/`
-  works on the Move (22 of the owner's sentences collected); the prompts
-  are one ASCII binary (125 KB package, LZ-compressed on the store), the
-  "i" button has an About, and the samples go out by the Action button's
-  Mail, Beam and Copy to Notepad (`dock.py --soup` for our own devices).
-  Left: a place for the samples to be sent to (the owner's choice); try
-  Copy to Notepad with NCX's and NCU's Notes export, Mail and Beam on a
-  MessagePad or Einstein; a "how to send your samples" page for writers.
-
 ### Internet mail (2026-12-04, branch email_transport)
 
 The Mail transport sends through the In/Out Box over SMTP with TLS

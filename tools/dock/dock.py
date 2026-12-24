@@ -35,9 +35,8 @@ Usage
         a docking session that copies a soup off the Newton: on each store
         that has a soup of that name it is made current and sent ('snds');
         every entry is written to FILE as one NSOF array (nsof.py reads
-        it; tools/hwcollect/fromlog.py turns the Writing Collector's
-        "HWCollect:newtonre" into samples).  Tried against newton-re's
-        docker; a MessagePad or Einstein should answer it the same way.
+        it).  Tried against newton-re's docker; a MessagePad or Einstein
+        should answer it the same way.
 
 Inputs / outputs
     The packages' files; prints each command exchanged and the result of
