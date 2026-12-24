@@ -9,6 +9,14 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-24: The Writing Collector removed
+
+The Writing Collector (`tools/hwcollect/`, its two demos and its ctests) has
+its own repository since 2026-12-23, and the copy here is gone; the older
+entries below name files that are there now.  `dock.py --soup` stays; its
+ctest, which copied the collector's soup, copies the System soup instead
+(`host.NewtonDockSoup`, `src/host/demo/dock-soup.ns`).
+
 ## 2026-12-21: A tap on the button bar's arrow scrolls once
 
 On the reMarkable Move a tap on the button bar's down arrow sometimes sent
