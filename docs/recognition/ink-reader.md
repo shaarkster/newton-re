@@ -115,8 +115,27 @@ counts as 150 over Rosetta's best score, and letters of Rosetta's with an accent
 English word has ("/eHace") are as unlikely as any letters that are no word.  Two readings are the same word when their letters
 and figures are, capitals and marks aside.
 
-Left to Rosetta alone: a first guess without a letter in it (a number, a
-mark), what it leaves as ink, and passwords.  Our best reading, when another
+Before the sum come rules made from the mistakes of both readers.  They are the
+reader's repository's (`package/rules.inc`, one copy for its package "Rosetta + Ink" and
+for newton):
+
+- A number Rosetta misreads: "19705" is "1970s" and "loo!" "100!" when it has those
+  near, "SOs" is "50s", and a degree sign has a C or F after it.  When ours is a decade that
+  begins as Rosetta's number does, it is the decade.  In the sum a decade counts as a
+  number does, not as letters that are no word.
+- Rosetta's word stands unasked when it is on the lists, has the best score there is and
+  no other is within 150.
+- A first guess without a letter in it (a number, a mark) stands otherwise,
+  unless ours is sure of a word: two letters and a chance of e^4.25, or three and e^-4 when
+  Rosetta hardly believes its own ("#00." at 464 was "too.").  A lone digit is "I" at e^4.3.
+
+Words Rosetta took for one ("Megas" for "the gas") are cut at the gaps
+(`package/cut.inc`, `CutWords`), when its guess is no known word, ours reads the whole
+badly (under e^-4.5) and every piece well (over e^1, two letters or more).  Of 937
+single words Rosetta had no word for none is cut, nor any of 727 numbers and 360 drawings; of 300
+pairs of words joined on purpose 113 are, 108 into just the two.
+
+Left to Rosetta alone: what it leaves as ink, and passwords.  Our best reading, when another
 was chosen, is the corrector's second, before the rest of Rosetta's.
 
 What it gains, one writer's words, right when the letters are; our network
@@ -233,6 +252,10 @@ known: how other writers fare, and what weeks of learning do.
   after a `||`.
 
 ## How it compares so far
+
+On 1,801 words by four writers the network never learned from (2026-12-24, letters and
+figures only): Rosetta 61%, "Rosetta + Ink" here 90%, the package with the small reader
+87%.  Years and decades ("1980s") are still read better by the small reader.
 
 On 154 of the owner's words written on the Boox, with the word list: ours
 135, Rosetta 128 (MyScript, the Boox's engine, 140).  On a short session on

@@ -13,6 +13,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if NEWTON_INKREADER
+#include "small/SmallReader.h"		// (WholeWord)
+#endif
 
 // What one step of a thing is worth, in hundredths of Rosetta's score
 const double	kLanguageWeight		= 0.15;		// a natural logarithm of the word's chance
@@ -224,6 +227,19 @@ static bool	IsDigit(char c)		{ return c >= '0' && c <= '9'; }
 static char	Lower(char c)		{ return c >= 'A' && c <= 'Z' ? (char) (c + 'a' - 'A') : c; }
 
 
+#if NEWTON_INKREADER
+// What the ink reader's project knows of Rosetta's mistakes and its own
+// (docs/recognition/ink-reader.md): one copy, for its package and for newton
+namespace InkRules
+{
+struct Lists {};
+static bool
+Listed(const Lists*, const char* text);
+#include "package/rules.inc"
+}
+#endif
+
+
 // What a guess is to the counts: `word` is it in small letters without the
 // marks around it, when it is written as a word is (kNone back with `word`
 // filled: a word they do not have)
@@ -261,6 +277,10 @@ KeyOf(const char* guess, char* word)
 	if (letters > 0 && letters + marks == (long) n && marks < 2)
 		return FindWord(word);
 	word[0] = 0;
+#if NEWTON_INKREADER
+	if (InkRules::IsDecade(guess))
+		return gNumber;						// ("1950s")
+#endif
 	return letters > 0 && digits > 0 ? kMixed : kNone;
 }
 
@@ -556,6 +576,47 @@ SameWord(const char* a, const char* b)
 }
 
 
+#if NEWTON_INKREADER
+namespace InkRules
+{
+static bool
+Listed(const Lists*, const char* text)
+{
+	char word[kMaxWord];
+	return Known(KeyOf(text, word)) || IsDecade(text);
+}
+
+
+// The reading when these rules alone settle it, or nil.  `cut`: the words the
+// strokes are, if several; `room` holds kNumberRoom
+static const char*
+Settled(char** words, const unsigned short* scores, long count, bool letters,
+		const char* const* ours, const float* chances, long ourCount, const char* cut, char* room)
+{
+	Lists lists;
+	const char* number = Number(&lists, words, scores, count, room);
+	if (number == nullptr && letters && Sure(&lists, words, scores, count))
+	{
+		number = Degrees(words, scores, count);
+		if (number == nullptr)
+			number = words[0];
+	}
+	if (number != nullptr || ourCount < 1)
+		return number;
+	if (cut != nullptr && cut[0] != 0 && !Listed(&lists, words[0]))
+		return cut;
+	if (letters)
+		return nullptr;
+	WholeWord best;
+	snprintf(best.fText, sizeof(best.fText), "%s", ours[0]);
+	best.fScore = (int32_t) (fmax(fmin(chances[0], 30000), -30000) * 65536);
+	return IsWordAfterAll(&best, 1, scores[0]) || IsDecadeAfterAll(words[0], &best, 1)
+		|| IsIAfterAll(words[0], &best, 1) ? ours[0] : nullptr;
+}
+}
+#endif
+
+
 // How far under the other reader's best reading the word is
 static double
 FarFromOurs(const char* word, const char* const* ours, const float* chances, long ourCount)
@@ -590,7 +651,7 @@ SpellAs(const char* guess, const char* word, char* out, size_t room)
 
 bool
 ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
-		   const char* const* ours, const float* chances, long ourCount)
+		   const char* const* ours, const float* chances, long ourCount, const char* cut)
 {
 	out[0] = 0;
 	gRevised = false;
@@ -604,6 +665,13 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 	bool letters = false;
 	for (const char* p = words[0]; *p != 0; p++)
 		letters = letters || (IsWordChar(*p) && !IsDigit(*p) && *p != '_');
+#if NEWTON_INKREADER
+	char number[InkRules::kNumberRoom];
+	const char* settled = ours != nullptr && scores[0] < kInkScore
+						? InkRules::Settled(words, scores, count, letters, ours, chances, ourCount, cut, number) : nullptr;
+#else
+	(void) cut;
+#endif
 	if (!letters)
 		ourCount = 0;
 	char first[kMaxWord];
@@ -714,6 +782,17 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		SpellAs(words[0], gWords[repaired], out, room);
 	else
 		snprintf(out, room, "%s", chosenOurs != kNone ? ours[chosenOurs] : words[chosen]);
+
+#if NEWTON_INKREADER
+	if (settled == nullptr && ours != nullptr && InkRules::Decade(out, number))
+		settled = number;							// ("SOs" is no word)
+	if (settled != nullptr)
+	{
+		char word[kMaxWord];
+		snprintf(out, room, "%s", settled);
+		key = KeyOf(out, word);
+	}
+#endif
 
 	if (gSecond)
 	{

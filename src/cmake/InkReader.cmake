@@ -14,7 +14,7 @@ option(NEWTON_INKREADER "build newton with the ink reader (a repository of its o
 set(NEWTON_INKREADER_SOURCE "" CACHE PATH "the ink reader's folder; empty: ink-reader beside newton-re, else fetched")
 # (the version newton-re was last tested with)
 set(INKREADER_URL https://github.com/shaarkster/ink-reader.git)
-set(INKREADER_VERSION 0ed8288af5f4cb5e2c4bc64c1dbc9ccbab2aadcb)
+set(INKREADER_VERSION cd32168f297a736539f64a3abd26d6a3db83388b)
 
 if(NEWTON_INKREADER)
     set(INKREADER_ROOT "")
@@ -57,7 +57,7 @@ if(NEWTON_INKREADER)
     elseif(GIT_EXECUTABLE)
         execute_process(COMMAND ${GIT_EXECUTABLE} -C "${INKREADER_ROOT}" rev-parse HEAD
                         OUTPUT_VARIABLE version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        execute_process(COMMAND ${GIT_EXECUTABLE} -C "${INKREADER_ROOT}" status --porcelain -- full CMakeLists.txt
+        execute_process(COMMAND ${GIT_EXECUTABLE} -C "${INKREADER_ROOT}" status --porcelain -- full small/SmallReader.h package/rules.inc package/cut.inc CMakeLists.txt
                         OUTPUT_VARIABLE changed OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         if(NOT version STREQUAL INKREADER_VERSION OR changed)
             if(changed)
@@ -70,4 +70,5 @@ if(NEWTON_INKREADER)
     message(STATUS "NEWTON_INKREADER: ${INKREADER_ROOT}")
     add_subdirectory("${INKREADER_ROOT}" "${CMAKE_BINARY_DIR}/ink-reader" EXCLUDE_FROM_ALL)
     target_compile_definitions(inkreader_full INTERFACE NEWTON_INKREADER=1)
+    target_include_directories(inkreader_full INTERFACE "${INKREADER_ROOT}")
 endif()

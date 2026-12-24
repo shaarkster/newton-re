@@ -24,7 +24,7 @@ struct Guess { const char* fWord; unsigned short fScore; };
 struct Ours { const char* fWord; float fChance; };
 
 static std::string
-Choose(std::initializer_list<Guess> guesses, std::initializer_list<Ours> others = {})
+Choose(std::initializer_list<Guess> guesses, std::initializer_list<Ours> others = {}, const char* cut = nullptr)
 {
 	const char* ours[16];
 	float chances[16];
@@ -43,7 +43,7 @@ Choose(std::initializer_list<Guess> guesses, std::initializer_list<Ours> others 
 		scores[n++] = g.fScore;
 	}
 	char out[72];
-	bool other = ChooseWord(words, scores, n, out, sizeof(out), m > 0 ? ours : nullptr, chances, m);
+	bool other = ChooseWord(words, scores, n, out, sizeof(out), m > 0 ? ours : nullptr, chances, m, cut);
 	EXPECT(n == 0 || !HaveWordChooser() || other == (strcmp(out, words[0]) != 0));
 	return out;
 }
@@ -168,6 +168,23 @@ main(int argc, char** argv)
 	EXPECT(Choose({{"every", 0}}) == "every");
 	EXPECT(Choose({{"bmw", 472}, {"bnmw", 489}, {"bmW", 505}},
 				  {{"tomorrow", -3.71f}, {"tomorrow.", -6.69f}, {"tomorrow'", -12.26f}}) == "tomorrow");
+#if NEWTON_INKREADER
+	// the ink reader's own rules (its package/rules.inc): numbers, a lone I, the
+	// words of a number Rosetta hardly believes, and those joined to one
+	EXPECT(Choose({{"19705", 0}, {"1970s", 90}}, {{"1970s", -1}}) == "1970s");
+	EXPECT(Choose({{"305", 0}}, {{"30s", 1}}) == "30s");
+	EXPECT(Choose({{"305", 0}}, {{"so", 1}}) == "305");
+	EXPECT(Choose({{"SOs", 60}}, {{"sos", -9}}) == "50s");
+	EXPECT(Choose({{"1450s", 31}, {"MSDS", 46}}, {{"1950s", -1.3f}, {"1950s.", -7.7f}}) == "1950s");
+	EXPECT(Choose({{"zoos", 296}, {"zoeos", 318}}, {{"2010s.", -1.2f}}) == "2010s.");
+	EXPECT(Choose({{"1", 0}}, {{"I", 4.4f}}) == "I");
+	EXPECT(Choose({{"#00.", 464}}, {{"too.", -2.7f}}) == "too.");
+	EXPECT(Choose({{"#00.", 300}}, {{"too.", -2.7f}}) == "#00.");
+	EXPECT(Choose({{"Megas", 273}}, {{"these,", -4.6f}}, "the gas") == "the gas");
+	EXPECT(strcmp(WordBefore(), "") == 0);
+	EXPECT(Choose({{"sun", 0}}, {{"son", -5}}, "so on") == "sun");
+	EXPECT(Choose({{"????", 990}}, {{"son", 5}}, "so on") == "????");
+#endif
 	// a word it is sure of, over a repair it does not have; the repair when it is unsure
 	for (float best : {4.39f, -6.f})
 	{

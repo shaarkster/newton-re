@@ -58,6 +58,7 @@ struct WordReaderAnswer
 	long	fCount;												// the best reading first
 	char	fWords[kWordReaderMaxWords][kWordReaderMaxLength];	// Mac Roman
 	float	fChances[kWordReaderMaxWords];						// their natural logarithms, from a reader that has them (SWordReader::fChances)
+	char	fCut[kWordReaderMaxLength];							// the words, when the strokes read badly as one ("the gas"); else ""
 };
 
 enum

@@ -222,6 +222,7 @@ AskWordReaders(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* sco
 	for (long i = 0; i < readers; i++)
 	{
 		asked[i].fAnswer.fCount = 0;
+		asked[i].fAnswer.fCut[0] = 0;
 		asked[i].fMs = 0;
 		asked[i].fState = asked[i].fReader->fAsk(points, counts, (long) strokes) ? kWordReaderWaiting : kWordReaderNothing;
 		waiting += asked[i].fState == kWordReaderWaiting;
@@ -674,7 +675,8 @@ RosRecCheckWords(char** words, UniChar* scores, ULong strokes, ULong count)
 			ours[i] = answer.fWords[i];
 		char chosen[kWordReaderMaxLength];
 		Boolean other = ChooseWord(words, scores, (long) count, chosen, sizeof(chosen),
-								   answered ? ours : nil, answer.fChances, answered ? answer.fCount : 0);
+								   answered ? ours : nil, answer.fChances, answered ? answer.fCount : 0,
+								   answered ? answer.fCut : nil);
 		if (RosTracing())
 			fprintf(stderr, "chooser: %.0f ms: \"%s\" %s \"%s\" after \"%s\", %.0f ms\n", RecogTraceMs(), words[0],
 					other ? "->" : "kept", chosen, before, RecogTraceMs() - start);

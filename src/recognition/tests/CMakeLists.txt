@@ -158,4 +158,7 @@ endif()
 # a better choice among Rosetta's guesses (WordChooser.h), with the counts of English the repository has
 add_executable(test_WordChooser test_WordChooser.cpp)
 target_link_libraries(test_WordChooser PRIVATE recognition)
+if(NEWTON_INKREADER)
+    target_compile_definitions(test_WordChooser PRIVATE NEWTON_INKREADER=1)
+endif()
 add_test(NAME recognition.WordChooser COMMAND test_WordChooser ${CMAKE_CURRENT_SOURCE_DIR}/../data/english-words.bin)

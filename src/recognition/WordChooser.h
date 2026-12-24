@@ -29,7 +29,9 @@
 				too (the project's own, InkReader.h), each with the natural
 				logarithm of its chance.  Then a word both have gains by how
 				sure each is of it, and a word only one has loses; a first
-				guess without a letter in it - a number, a mark - stands.
+				guess without a letter in it - a number, a mark - stands,
+				but for a few rules of numbers, "19705" for "1970s" (from the
+				ink reader's own project: package/rules.inc).
 
 				With second thoughts on (an experiment, the Developer panel's
 				"Suggest for the word before") a word's dozen best are kept
@@ -66,9 +68,11 @@ bool		UsingWordChooser(void);					// on, and the counts are there
 // The best reading of Rosetta's `words` (Mac Roman; the lower the score the
 // better, the best first) ==> whether it is another than the first, `out`
 // then holding it.  It is remembered as the word before the next one.
-// `ours`: another reader's readings with their chances, the best first; or none.
+// `ours`: the ink reader's readings with their chances, the best first; or none.
+// `cut`: the words it finds instead, "the gas", when the strokes read badly as one.
 bool		ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
-					   const char* const* ours = nullptr, const float* chances = nullptr, long ourCount = 0);
+					   const char* const* ours = nullptr, const float* chances = nullptr, long ourCount = 0,
+					   const char* cut = nullptr);
 void		ForgetWordBefore(void);					// the next word starts a sentence
 const char*	WordBefore(void);						// "<s>" at a sentence's start, "" for what is no word
 

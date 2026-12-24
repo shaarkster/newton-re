@@ -13,7 +13,9 @@
 
 #include "HostInkReader.h"
 #include "InkReader.h"
+#include "small/SmallReader.h"		// (WholePoint and WholeWord)
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -235,6 +237,44 @@ Learn(std::unique_lock<std::mutex>& hold, long* unsaved)
 }
 
 
+// Words Rosetta may have taken for one, "the gas", are cut apart as the ink
+// reader's package does it, which is in whole numbers: 65536 is 1
+#include "package/rules.inc"
+#include "package/cut.inc"
+
+static void
+CutWords(const InkJob& job, char* out)
+{
+	out[0] = 0;
+	long total = 0;
+	for (long i = 0; i < job.fStrokes; i++)
+		total += job.fCounts[i];
+	WholePoint* whole = (WholePoint*) malloc(2 * (total + 1) * sizeof(WholePoint));
+	InkReaderPoint* piece = (InkReaderPoint*) malloc((total + 1) * sizeof(InkReaderPoint));
+	WholeWord cut;
+	if (whole != nullptr && piece != nullptr)
+	{
+		for (long i = 0; i < total; i++)
+			whole[i] = {(int32_t) lroundf(job.fPoints[i].fX * 8), (int32_t) lroundf(job.fPoints[i].fY * 8)};
+		if (Cut(whole, job.fCounts, job.fStrokes, whole + total, &cut,
+				[&](const WholePoint* p, const long* counts, long strokes, WholeWord* word) {
+			long n = 0;
+			for (long i = 0; i < strokes; i++)
+				for (long j = 0; j < counts[i]; j++, n++)
+					piece[n] = {p[n].fX / 8.f, p[n].fY / 8.f};
+			InkReaderWord read;
+			if (ReadInk(gModel, gWords, piece, counts, strokes, &read, 1) < 1)
+				return false;
+			snprintf(word->fText, sizeof(word->fText), "%s", read.fText);
+			word->fScore = (int32_t) (read.fScore * 65536);
+			return true; }) && strlen(cut.fText) < (size_t) kWordReaderMaxLength)
+			strcpy(out, cut.fText);
+	}
+	free(whole);
+	free(piece);
+}
+
+
 // The thread that reads, and learns when it has nothing to read
 static void
 Reader(void)
@@ -265,12 +305,16 @@ Reader(void)
 		}
 		InkReaderWord out[kWordReaderMaxWords];
 		long n = ReadInk(gModel, gWords, job.fPoints, job.fCounts, job.fStrokes, out, kWordReaderMaxWords);
+		char cut[kWordReaderMaxLength] = "";
+		if (n > 0 && out[0].fScore < kCutUnder / 65536.)
+			CutWords(job, cut);
 		free(job.fPoints);
 		free(job.fCounts);
 		std::lock_guard<std::mutex> hold(gLock);
 		if (job.fQuestion != gQuestion)			// (asked anew since)
 			continue;
 		gAnswer.fCount = 0;
+		strcpy(gAnswer.fCut, cut);
 		for (long i = 0; i < n; i++)
 		{
 			if (strlen(out[i].fText) >= (size_t) kWordReaderMaxLength)
@@ -419,6 +463,8 @@ InkKept(unsigned long key)
 static void
 InkLearn(unsigned long key, const char* text)
 {
+	if (strchr(text, ' ') != nullptr)			// (words cut apart: a space is never read)
+		return;
 	std::lock_guard<std::mutex> hold(gLock);
 	KeptInk* kept = gLearn ? FindKept(key) : nullptr;
 	if (kept == nullptr || strlen(text) >= sizeof(kept->fText))

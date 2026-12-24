@@ -9,6 +9,19 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-24: "Rosetta + Ink" level with the ink reader's package
+
+The package for real Newtons had learned more from its mistakes than newton had.
+Now the word chooser takes the same rules, from one file in the ink reader's repository
+(`package/rules.inc`): numbers and decades Rosetta misreads, a lone "I", a word for
+a number it hardly believes ("#00." was "too.").  Words it took for one ("Megas" for "the gas") are
+cut apart (`CutWords`, `package/cut.inc`).  A decade counts as a number in the
+chooser's sum, where "1950s" had lost to "to".  Of 6,271 saved words, a third of them one
+writer's, 5,532 are right; the package has 5,434, and newton had 5,212 with the network
+before.  45 of that came from a network that also practised on numbers (not in the
+repository).  Tests: `recognition.WordChooser`, `recognition.InkReader`; the cutting was
+tried with real ink replayed through newton.  `docs/recognition/ink-reader.md`.
+
 ## 2026-12-24: Ten tests that took newton's lines in one order only
 
 Since newton's output goes a line at a time (2026-12-20) its Print lines come
