@@ -9,6 +9,18 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-24: Ten tests that took newton's lines in one order only
+
+Since newton's output goes a line at a time (2026-12-20) its Print lines come
+as they happen, no longer after everything on stderr and from the program it
+runs beside.  Ten ctests expected the old order and failed, every line there:
+`host.NewtonDockGetPackages`, `host.NewtonDockSession` (and `.romBugs`),
+`host.NewtonSCPLoad`, `host.NewtonModemDial`, `host.NewtonModemAnswer`,
+`host.NewtonSound`, `host.NewtonRecorder`, `host.NewtonRecordNote`,
+`host.NewtonAppNewtsCapeHelpers`.  They take both orders now (Windows still has the
+old one), and the docking session's end every order its two programs can
+finish in; each still fails with any one of its lines missing.
+
 ## 2026-12-24: The Writing Collector removed
 
 The Writing Collector (`tools/hwcollect/`, its two demos and its ctests) has

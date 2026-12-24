@@ -515,7 +515,19 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
                      --spawn $<TARGET_FILE:newton> --serial-port 0 --headless 150
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock-getpackages.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
-    set_tests_properties(host.NewtonDockGetPackages PROPERTIES TIMEOUT 240 PASS_REGULAR_EXPRESSION "monaco.pkg: dres 0.*dock: installed Monaco.*dock: done" FAIL_REGULAR_EXPRESSION "panic|refused|fell over|waited in vain")
+    set_tests_properties(host.NewtonDockGetPackages PROPERTIES TIMEOUT 240 PASS_REGULAR_EXPRESSION "(monaco.pkg: dres 0.*dock: installed Monaco|dock: installed Monaco.*monaco.pkg: dres 0).*dock: done" FAIL_REGULAR_EXPRESSION "panic|refused|fell over|waited in vain")
+    # The end of a session, in every order the two programs' lines can come:
+    # the Newton's as they are printed, the last ones beside dock.py's word
+    # that it disconnected, or (Windows) all at the end
+    set(DOCK_SESSION_CALLS "the slip was answered with button 1.*requests all right.*monaco.pkg: dres 0.*packages on the store: Monaco .17064 bytes.*Monaco removed .0., 0 left.*monaco.pkg loaded again: dres 0.*the keyboard passthrough started: True")
+    set(DOCK_SESSION_SLIP "dock: the desktop.s slip says Tap the first button")
+    set(DOCK_SESSION_OVER "the Newton disconnected after the keyboard")
+    string(CONCAT DOCK_SESSION_END
+           "(${DOCK_SESSION_CALLS}.*${DOCK_SESSION_OVER}.*${DOCK_SESSION_SLIP}.*dock: installed Monaco.*dock: typed from the desktop: hello!.*dock: done"
+           "|${DOCK_SESSION_SLIP}.*${DOCK_SESSION_CALLS}.*"
+           "(${DOCK_SESSION_OVER}.*dock: installed Monaco.*dock: typed from the desktop: hello!.*dock: done"
+           "|dock: installed Monaco.*(${DOCK_SESSION_OVER}.*dock: typed from the desktop: hello!.*dock: done"
+           "|dock: typed from the desktop: hello!.*(${DOCK_SESSION_OVER}.*dock: done|dock: done.*${DOCK_SESSION_OVER}))))")
     # the same inside a docking session: 'dock', the Newton's name, the
     # desktop's and the Newton's info, and the password exchange first
     add_test(NAME host.NewtonDockSession
@@ -524,7 +536,7 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
                      --spawn $<TARGET_FILE:newton> --serial-port 0 --headless 150
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
-    set_tests_properties(host.NewtonDockSession PROPERTIES TIMEOUT 240 ENVIRONMENT NEWTON_ROM_BUGS=0 PASS_REGULAR_EXPRESSION "the Newton speaks protocol 11.*the Newton knows the password.*docked.*stores: Internal.*the default store is Internal.*soups on Internal, the System soup among them.*the System soup made current: 0.*the System soup.s info.*added entry.*the new one among them.*reads .written by dock.py.*after .cent. it reads .changed by dock.py.*a 1.x entry added as [0-9].*entries all right.*soup .dock.py test. made: 0.*the backup sent ids ..0, -2, -32768...*the soup sent entries .0, 1, 2..*backup all right.*.test. echoed b.echo.*after a stray None.*classes in the inheritance: .*Max.3, 7. called on the Newton: 7.*the system patches: 0 bytes.*the slip was answered with button 1.*requests all right.*monaco.pkg: dres 0.*packages on the store: Monaco .17064 bytes.*Monaco removed .0., 0 left.*monaco.pkg loaded again: dres 0.*the keyboard passthrough started: True.*the Newton disconnected after the keyboard.*dock: the desktop.s slip says Tap the first button.*dock: installed Monaco.*dock: typed from the desktop: hello!.*dock: done")
+    set_tests_properties(host.NewtonDockSession PROPERTIES TIMEOUT 240 ENVIRONMENT NEWTON_ROM_BUGS=0 PASS_REGULAR_EXPRESSION "the Newton speaks protocol 11.*the Newton knows the password.*docked.*stores: Internal.*the default store is Internal.*soups on Internal, the System soup among them.*the System soup made current: 0.*the System soup.s info.*added entry.*the new one among them.*reads .written by dock.py.*after .cent. it reads .changed by dock.py.*a 1.x entry added as [0-9].*entries all right.*soup .dock.py test. made: 0.*the backup sent ids ..0, -2, -32768...*the soup sent entries .0, 1, 2..*backup all right.*.test. echoed b.echo.*after a stray None.*classes in the inheritance: .*Max.3, 7. called on the Newton: 7.*the system patches: 0 bytes.*${DOCK_SESSION_END}")
     # the same with the ROM's bugs (NEWTON_ROM_BUGS=1): 'rtst' answers with
     # a stray header first (TDocker::TestRefMessage, fixed by default)
     add_test(NAME host.NewtonDockSession.romBugs
@@ -533,7 +545,7 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
                      --spawn $<TARGET_FILE:newton> --serial-port 0 --headless 150
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
-    set_tests_properties(host.NewtonDockSession.romBugs PROPERTIES TIMEOUT 240 ENVIRONMENT NEWTON_ROM_BUGS=1 PASS_REGULAR_EXPRESSION "the Newton speaks protocol 11.*the Newton knows the password.*docked.*stores: Internal.*the default store is Internal.*soups on Internal, the System soup among them.*the System soup made current: 0.*the System soup.s info.*added entry.*the new one among them.*reads .written by dock.py.*after .cent. it reads .changed by dock.py.*a 1.x entry added as [0-9].*entries all right.*soup .dock.py test. made: 0.*the backup sent ids ..0, -2, -32768...*the soup sent entries .0, 1, 2..*backup all right.*.test. echoed b.echo.*after a stray b.newtdockrtst.*classes in the inheritance: .*Max.3, 7. called on the Newton: 7.*the system patches: 0 bytes.*the slip was answered with button 1.*requests all right.*monaco.pkg: dres 0.*packages on the store: Monaco .17064 bytes.*Monaco removed .0., 0 left.*monaco.pkg loaded again: dres 0.*the keyboard passthrough started: True.*the Newton disconnected after the keyboard.*dock: the desktop.s slip says Tap the first button.*dock: installed Monaco.*dock: typed from the desktop: hello!.*dock: done")
+    set_tests_properties(host.NewtonDockSession.romBugs PROPERTIES TIMEOUT 240 ENVIRONMENT NEWTON_ROM_BUGS=1 PASS_REGULAR_EXPRESSION "the Newton speaks protocol 11.*the Newton knows the password.*docked.*stores: Internal.*the default store is Internal.*soups on Internal, the System soup among them.*the System soup made current: 0.*the System soup.s info.*added entry.*the new one among them.*reads .written by dock.py.*after .cent. it reads .changed by dock.py.*a 1.x entry added as [0-9].*entries all right.*soup .dock.py test. made: 0.*the backup sent ids ..0, -2, -32768...*the soup sent entries .0, 1, 2..*backup all right.*.test. echoed b.echo.*after a stray b.newtdockrtst.*classes in the inheritance: .*Max.3, 7. called on the Newton: 7.*the system patches: 0 bytes.*${DOCK_SESSION_END}")
     # a soup copied off by the desktop (dock.py --soup)
     add_test(NAME host.NewtonDockSoup
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/dock/dock.py
@@ -690,7 +702,7 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/scpload.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(host.NewtonSCPLoad PROPERTIES TIMEOUT 240
-                         PASS_REGULAR_EXPRESSION "scpdevice: heard n_id sire csre.*scpdevice: heard rese.*the Newton said abrt 1.*scpload: the device is tdev by appl.*scpload: installed Monaco.*scpload: done.*the program answered 0"
+                         PASS_REGULAR_EXPRESSION "scpdevice: heard n_id sire csre.*scpdevice: heard rese.*(the Newton said abrt 1.*scpload: the device is tdev by appl.*scpload: installed Monaco|scpload: the device is tdev by appl.*(the Newton said abrt 1.*scpload: installed Monaco|scpload: installed Monaco.*the Newton said abrt 1)).*scpload: done.*the program answered 0"
                          FAIL_REGULAR_EXPRESSION "waited in vain|fell over")
     add_test(NAME host.NewtonModemDial
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/modem/fakemodem.py
@@ -699,7 +711,7 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/modem.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(host.NewtonModemDial PROPERTIES TIMEOUT 200
-                         PASS_REGULAR_EXPRESSION "<- ATI4.*<- ATDT5551212.*-> CONNECT 19200.*escaped to commands.*<- ATH0.*modem: received hello.*modem: line of 19 characters.*modem: done.*the program answered 0"
+                         PASS_REGULAR_EXPRESSION "<- ATI4.*<- ATDT5551212.*-> CONNECT 19200.*(escaped to commands.*<- ATH0.*modem: received hello.*modem: line of 19 characters|modem: received hello.*modem: line of 19 characters.*escaped to commands.*<- ATH0).*modem: done.*the program answered 0"
                          FAIL_REGULAR_EXPRESSION "waited in vain|fell over")
     # the cellular module (hal/host/HostCellular.h) through its natives, the
     # module tools/modem/fakecell.py on --cell-port: registered, a stored
@@ -869,7 +881,7 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/modem-answer.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(host.NewtonModemAnswer PROPERTIES TIMEOUT 200
-                         PASS_REGULAR_EXPRESSION "<- ATS1.*-> RING.*-> 002.*<- ATA.*-> CONNECT 19200.*<- ATH0.*modem-answer: received hello.*modem-answer: line of 23 characters.*modem-answer: done.*the program answered 0"
+                         PASS_REGULAR_EXPRESSION "<- ATS1.*-> RING.*-> 002.*<- ATA.*-> CONNECT 19200.*(<- ATH0.*modem-answer: received hello.*modem-answer: line of 23 characters|modem-answer: received hello.*modem-answer: line of 23 characters.*<- ATH0).*modem-answer: done.*the program answered 0"
                          FAIL_REGULAR_EXPRESSION "waited in vain|fell over")
     # a fax received: fakemodem.py's Class 1 fax call (--fax-call, the page
     # t4.py's test page) answered by the ROM's fax transport over the fax
@@ -2511,7 +2523,7 @@ set_tests_properties(host.NewtonCredits PROPERTIES TIMEOUT 150
 # (hal/host/HostSoundDriver.h), which counts what was played
 add_test(NAME host.NewtonSound COMMAND newton --display 320x480 --headless 30 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/sound.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(host.NewtonSound PROPERTIES TIMEOUT 120
-                     PASS_REGULAR_EXPRESSION "sound: 520 samples played.*sound: played.*sound: started, active.*sound: callback state 0 error 0.*sound: closed")
+                     PASS_REGULAR_EXPRESSION "(sound: 520 samples played.*sound: played.*sound: started, active.*sound: callback state 0 error 0.*sound: closed|sound: played.*sound: started, active.*sound: callback state 0 error 0.*sound: closed.*sound: 520 samples played)")
 
 # a protoTXView (text/TXView.h): text put in, typed into, restyled,
 # scrolled, cut and pasted and scrubbed, pictures in build/txview-1.pgm to
@@ -2533,16 +2545,19 @@ set_tests_properties(host.NewtonTXPages PROPERTIES TIMEOUT 120
 # and newton says how much of what was played back was that tone (the
 # recorder records through TGSMCodec, GSM 06.10, which is lossy; the rest
 # is the pen's clicks)
+# (the tone's line comes when newton ends: after its output, or on Windows before it)
+set(TEST_TONE_HEARD "test tone makes up (8[0-9]|9[0-9]|100)% of what was played")
+set(RECORDER_STEPS "recorder: opened: Ready to record.*recorder: recording: Recording.*recorder: stopped: Ready to play or record.*recorder: played: Playing.*recorder: finished: Ready to play or record.*recorder: done")
 add_test(NAME host.NewtonRecorder COMMAND newton --display 320x480 --headless 120 --microphone-tone 1000 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/recorder.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(host.NewtonRecorder PROPERTIES TIMEOUT 180
-                     PASS_REGULAR_EXPRESSION "test tone makes up (8[0-9]|9[0-9]|100)% of what was played.*recorder: opened: Ready to record.*recorder: recording: Recording.*recorder: stopped: Ready to play or record.*recorder: played: Playing.*recorder: finished: Ready to play or record.*recorder: done"
+                     PASS_REGULAR_EXPRESSION "(${TEST_TONE_HEARD}.*${RECORDER_STEPS}|${RECORDER_STEPS}.*${TEST_TONE_HEARD})"
                      FAIL_REGULAR_EXPRESSION "waited in vain")
 
 # a note with a recording in it, through the Notepad's own New menu and the
 # recorded note's Rec, Stop and Play: the sounds are in the note's soup entry
 add_test(NAME host.NewtonRecordNote COMMAND newton --display 320x480 --headless 120 --microphone-tone 1000 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/recordnote.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(host.NewtonRecordNote PROPERTIES TIMEOUT 180
-                     PASS_REGULAR_EXPRESSION "test tone makes up (8[0-9]|9[0-9]|100)% of what was played.*recordnote: the note has a recording of 00:0[1-3], about as long as was recorded.*recordnote: done"
+                     PASS_REGULAR_EXPRESSION "(${TEST_TONE_HEARD}.*recordnote: the note has a recording of 00:0[1-3], about as long as was recorded.*recordnote: done|recordnote: the note has a recording of 00:0[1-3], about as long as was recorded.*recordnote: done.*${TEST_TONE_HEARD})"
                      FAIL_REGULAR_EXPRESSION "waited in vain")
 
 # the Preferences list scrolled, longer than its slip: the close box in front
@@ -2782,7 +2797,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/../romsrc/rex/inetenbl/package.txt)
                          --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/apps-newtscape-helpers.ns
                  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
         set_tests_properties(host.NewtonAppNewtsCapeHelpers PROPERTIES TIMEOUT 300
-                             PASS_REGULAR_EXPRESSION "GET /beep.wav 200.*GET /tune.mod 200.*the accented letters: ok.*NewtPack made the tune a package: ok.*the help book's first page: ok.*the package's version and parts: ok.*expired after 46 days: ok.*helpers: done, 0 failed"
+                             PASS_REGULAR_EXPRESSION "GET /beep.wav 200.*(GET /tune.mod 200.*the accented letters: ok|the accented letters: ok.*GET /tune.mod 200).*NewtPack made the tune a package: ok.*the help book's first page: ok.*the package's version and parts: ok.*expired after 46 days: ok.*helpers: done, 0 failed"
                              FAIL_REGULAR_EXPRESSION "waited in vain|is not answered|stopped \\(|FAILED")
         # NetHopper's JPEG viewer (NetHopperJPEG.pkg) with no NewtsCape to
         # decode for it (demo/nethopper-jpeg.ns): the JPEG fetched, the
