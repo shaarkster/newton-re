@@ -55,8 +55,9 @@ def main():
     ap.add_argument("--words", default=os.path.join(HERE, "../../src/recognition/data/english-words.bin"),
                     help="the word chooser's counts")
     ap.add_argument("--inkreader", metavar="FOLDER",
-                    help="for experiments: our own handwriting reader's model.bin and words.tsv (trained on BRUSH, "
-                         "non-commercial use only: not for a package that is given away)")
+                    help="for experiments: a folder with our own handwriting reader's model.bin (and its words.tsv, where "
+                         "the build made none beside --lib); not for a package that is given away "
+                         "(docs/recognition/ink-reader.md, \"Its files\")")
     ap.add_argument("--out", default="build/android/newton.apk")
     ap.add_argument("--sdk", default=os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Library/Android/sdk"))
     ap.add_argument("--ndk", default=os.environ.get("ANDROID_NDK_HOME") or "/opt/homebrew/share/android-ndk")
@@ -99,8 +100,12 @@ def main():
             dst.write(stripped, "lib/%s/libnewton.so" % ABI)
             dst.write(args.objects, "assets/romsrc-objects.bin")
             dst.write(args.words, "assets/english-words.bin")
-            for name in ("model.bin", "words.tsv") if args.inkreader else ():
-                dst.write(os.path.join(args.inkreader, name), "assets/inkreader-" + name)
+            if args.inkreader:
+                words = os.path.join(os.path.dirname(args.lib), "inkreader", "words.tsv")
+                if not os.path.isfile(words):
+                    words = os.path.join(args.inkreader, "words.tsv")
+                dst.write(os.path.join(args.inkreader, "model.bin"), "assets/inkreader-model.bin")
+                dst.write(words, "assets/inkreader-words.tsv")
             if args.overlay:
                 dst.writestr("assets/overlay.flag", "overlay")
             if args.diag:

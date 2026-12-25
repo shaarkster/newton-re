@@ -283,6 +283,23 @@ set(ink_reader_library "")
 if(NEWTON_INKREADER)
     set(ink_reader HostInkReader.cpp)
     set(ink_reader_library inkreader_full)
+    # the words it may read, made from the Newton's own word lists into
+    # inkreader/ beside newton, where newton looks for them and for the
+    # network, model.bin, which is not made here (docs/recognition/ink-reader.md)
+    if(Python3_FOUND)
+        file(GLOB lexicons CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/../romsrc/lexicons/*.words)
+        set(ink_reader_words ${CMAKE_CURRENT_BINARY_DIR}/inkreader/words.tsv)
+        add_custom_command(OUTPUT ${ink_reader_words}
+                 COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/inkreader
+                 COMMAND ${Python3_EXECUTABLE} ${INKREADER_ROOT}/tools/full_words.py
+                         --lexicons ${CMAKE_SOURCE_DIR}/../romsrc/lexicons -o ${ink_reader_words}
+                 DEPENDS ${lexicons} ${INKREADER_ROOT}/tools/full_words.py
+                 COMMENT "Building the ink reader's words.tsv from romsrc/lexicons"
+                 VERBATIM)
+        add_custom_target(inkreader_words ALL DEPENDS ${ink_reader_words})
+    else()
+        message(WARNING "no Python 3: the ink reader's word list, words.tsv, is not made")
+    endif()
 endif()
 add_executable(newton newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostBreakLoop.cpp HostDebugger.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
@@ -3438,10 +3455,11 @@ if(Python3_FOUND)
              COMMAND ${Python3_EXECUTABLE} tools/host/includecase.py src
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     # our handwriting reader's word list made from the Newton's own word lists
-    # as the one in use (the reader's tools/full_words.py --lexicons)
+    # as the one in use (the reader's tools/full_words.py --lexicons), the
+    # build's own the same, and that one put in a tablet's package
     if(NEWTON_INKREADER)
         add_test(NAME tools.InkReaderWords
-                 COMMAND ${Python3_EXECUTABLE} tools/recognition/test_inkreader_words.py ${INKREADER_ROOT}/tools/full_words.py
+                 COMMAND ${Python3_EXECUTABLE} tools/recognition/test_inkreader_words.py ${INKREADER_ROOT}/tools/full_words.py ${ink_reader_words}
                  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
         set_tests_properties(tools.InkReaderWords PROPERTIES TIMEOUT 60)
     endif()

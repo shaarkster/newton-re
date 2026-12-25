@@ -3,14 +3,18 @@
 
 The list made from the Newton's own word lists is the one in use since
 2026-12-15: its size, its frequent words' bonuses, nothing outside the
-reader's alphabet; a damaged list is refused.
-Invocation: python3 tools/recognition/test_inkreader_words.py <ink-reader>/tools/full_words.py
+reader's alphabet; a damaged list is refused.  The build's own (BUILT, else not
+looked at) is the same, and a reMarkable package takes that one before the folder's.
+Invocation: python3 tools/recognition/test_inkreader_words.py <ink-reader>/tools/full_words.py [BUILT words.tsv]
 """
 import subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/remarkable'))
+from package import reader_files  # noqa: E402
 TOOL = sys.argv.pop(1) if len(sys.argv) > 1 else sys.exit(__doc__)
+BUILT = Path(sys.argv.pop(1)) if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else None
 
 
 def run(*args):
@@ -32,6 +36,24 @@ class LexiconWords(unittest.TestCase):
             self.assertEqual(words['zytec'], '')				# none
             self.assertNotIn('abandonné', words)				# not in the alphabet
             self.assertFalse(any(w != w.lower() for w in words))
+
+    @unittest.skipUnless(BUILT, 'no list of the build named')
+    def test_the_builds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'words.tsv'
+            r = run('--lexicons', ROOT / 'romsrc/lexicons', '-o', out)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(BUILT.read_bytes(), out.read_bytes())
+
+    def test_packaged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            built = Path(tmp) / 'inkreader/words.tsv'
+            built.parent.mkdir()
+            built.touch()
+            newton, network = str(Path(tmp) / 'newton'), str(Path('files/model.bin'))
+            self.assertEqual(reader_files(newton, 'files'), (network, str(built)))
+            built.unlink()                              # (the folder's only where the build made none)
+            self.assertEqual(reader_files(newton, 'files'), (network, str(Path('files/words.tsv'))))
 
     def test_damaged_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

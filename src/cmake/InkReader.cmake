@@ -10,6 +10,7 @@
 #
 # Each build folder remembers both.  Sets INKREADER_ROOT, and makes the library
 # inkreader_full, which carries NEWTON_INKREADER=1 to what is linked with it.
+# (Its word list is made beside newton: host/CMakeLists.txt, inkreader_words.)
 option(NEWTON_INKREADER "build newton with the ink reader (a repository of its own)" OFF)
 set(NEWTON_INKREADER_SOURCE "" CACHE PATH "the ink reader's folder; empty: ink-reader beside newton-re, else fetched")
 # (the version newton-re was last tested with)

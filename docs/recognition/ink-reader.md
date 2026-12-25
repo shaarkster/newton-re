@@ -67,6 +67,9 @@ touches no object heap, so it can run on a thread of its own.
   The reader's `tools/full_words.py` writes it from such lines, or
   (`--lexicons romsrc/lexicons`) from the Newton's own word lists, which is
   how the list in use is made (byte for byte, ctest `tools.InkReaderWords`).
+  A build with `NEWTON_INKREADER` on makes it: `<build>/host/inkreader/words.tsv`,
+  again when a list in `romsrc/lexicons` changes (target `inkreader_words`; it
+  needs Python 3).  Only `model.bin` has to be put beside it.
 
 A damaged file is refused whole and the reader stays off, with a line on the
 standard error naming the file: a network of the wrong length or with a
@@ -76,7 +79,8 @@ else (one partly right would only read worse, and nobody would know why).
 A word list from before 2026-12-19 has no count: give it to the tool.
 
 newton looks for them in the folder `NEWTON_INKREADER` names, else in
-`inkreader/` beside the newton program.  Without them there is no reader.
+`inkreader/` beside the newton program (there on Linux only: elsewhere name
+the folder).  Without them there is no reader.
 
 ## In newton (`host/HostInkReader.cpp`)
 
@@ -249,7 +253,9 @@ known: how other writers fare, and what weeks of learning do.
   more, one edited and one deleted not, all of it forgotten, and learning turned off.
   `recognition.InkReader` has the learning itself, and its file, damaged ones too.
 - `tools/android/build_apk.py --inkreader <folder>` and
-  `tools/remarkable/package.py --inkreader <folder>` put the files in a package.
+  `tools/remarkable/package.py --inkreader <folder>` put the files in a package:
+  the folder's `model.bin`, and the `words.tsv` the build made beside the program
+  packed, else the folder's.
   Not in one that is given away: see "Its files".
 - `test_WordChooser english-words.bin guesses.txt` takes the ink reader's readings too,
   after a `||`.

@@ -9,6 +9,18 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-25: The ink reader's word list made by the build
+
+- A build with `NEWTON_INKREADER` on makes `words.tsv` from `romsrc/lexicons`
+  into `inkreader/` beside newton (target `inkreader_words`), and the tablets'
+  packages take that one; only the network, `model.bin`, still comes from
+  elsewhere (`docs/recognition/ink-reader.md`, "Its files").
+- A list kept by hand had gone stale: one from before 2026-12-19, with no count,
+  which the reader refuses.
+- Measured on 6,000 words: the small reader's three lists (73,759 words) and
+  all of them (73,831) give the same reading of every word, in either reader.
+- ctest `tools.InkReaderWords`: the build's list, and a reMarkable package's.
+
 ## 2026-12-24: The debugger in a web browser
 
 - The owner asked for the debugger's window as a small web server, so that it
