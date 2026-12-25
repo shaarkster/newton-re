@@ -12,8 +12,8 @@ a second, newer reader that can help it.
 
 It follows how the pen moved, reads a word whole rather than letter by letter,
 and checks it against a list of words.  That makes it good at joined-up writing,
-where Rosetta is weak.  It works on the device itself: it needs no internet, and
-sends no handwriting anywhere.
+where Rosetta is weak.  It runs on the device, works without an internet
+connection and never sends data outside the Newton.
 
 It is a project of its own, with its own
 [introduction](https://github.com/shaarkster/ink-reader/blob/main/docs/about.md)

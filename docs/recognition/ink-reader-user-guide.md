@@ -57,6 +57,6 @@ right one.  With "Learn my handwriting" on, a word put right teaches the reader 
 - **Unusual names and words are harder**, because they are not on its word list.
 - **Years and prices** ("1980s", "$12.50") are read much better than by Rosetta, but
   not always right.
-- **Privacy**: nothing is sent anywhere.  Learning keeps numbers, not the ink or the
-  words.  Passwords are never shown to the ink reader.  "Log handwriting", on the
+- **Privacy**: the ink reader works without an internet connection and never sends
+  data outside the Newton.  Learning keeps numbers, not the ink or the words.  Passwords are never shown to the ink reader.  "Log handwriting", on the
   Developer page, does write down what is read: leave it off unless a log is wanted.
