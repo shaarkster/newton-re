@@ -1824,8 +1824,8 @@ add_test(NAME host.NewtonWordChooser COMMAND newton --display 320x480 --headless
          --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/wordchooser.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
 set_tests_properties(host.NewtonWordChooser PROPERTIES TIMEOUT 300
                      ENVIRONMENT "NEWTON_TRACE_ROSETTA=1"
-                     PASS_REGULAR_EXPRESSION "chooser: [0-9]+ ms: \"to\" kept \"to\" after \"<s>\".*wordchooser: done, 0 failed"
-                     FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+                     PASS_REGULAR_EXPRESSION "(chooser: [0-9]+ ms: \"to\" kept \"to\" after \"<s>\".*)(chooser: [0-9]+ ms: \"to\" kept \"to\" after \"<s>\".*)wordchooser: done, 0 failed"
+                     FAIL_REGULAR_EXPRESSION "chooser: [0-9]+ ms: [^\n]*after \"(to|not)\"|chooser: [0-9]+ ms: \"not|FAILED|waited in vain|!!! Exception")
 
 # "Suggest for the word before": the word before doubted (dotted underline, suggestion first) as the next one is written
 # (about 10 s: a step that throws ends it at 60 s, not 200)

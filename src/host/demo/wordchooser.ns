@@ -6,7 +6,9 @@
 //
 // The checkbox is in the slip, not checked; grey with Cursive and not with
 // Printing; checked, the next word's guesses go through the chooser, which
-// keeps "to" (its trace says so).  What it chooses is test_WordChooser's.
+// keeps "to" (its trace says so).  "not" written in a password's line does not,
+// and the "to" after that starts a sentence: the password is not the word
+// before it.  What the chooser chooses is test_WordChooser's.
 //
 // Prints "wordchooser: <step>: ok" or "FAILED", and "wordchooser: done, N failed".
 
@@ -63,13 +65,49 @@ wcSwitchOn := func(done) begin
   end, 30);
 end;
 
+// "not" written in a password's line, then "to" on the page again
+wcPassword := func(done) begin
+  wcSlip := BuildContext({_proto: @179, viewBounds: {left: 20, top: 250, right: 300, bottom: 400}, viewJustify: 0,	// protoFloatNGo
+    stepChildren: [{_proto: @189, label: "Password", viewBounds: {left: 8, top: 20, right: 270, bottom: 60},	// protoLabelInputLine
+      viewJustify: 0, passwordLine: true, role: 'wcLine}]});
+  wcSlip:Open();
+  local line;
+  foreach child in wcSlip:ChildViewFrames() do if child.role = 'wcLine then line := child.entryLine;
+  local box := line:GlobalBox();
+  call penWriteWord with ("not", box.left + 10, box.bottom - 6);
+  IdleStrokes();
+  call waitFor with ("wordchooser: the password read", func() StrFilled(line.text), func() begin
+    call wcCheck with ("the password is written", true);
+    wcSlip:Close();
+    call penWriteWord with ("to", 60, 320);
+    IdleStrokes();
+    call waitFor with ("wordchooser: a word after it", func() call wcCount with (GetRoot()) >= 2, done, 30);
+  end, 30);
+end;
+
+// how many times "to" is on the screen's pages
+wcCount := func(v) begin
+  local n := 0;
+  if BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text) then begin
+    local at := StrPos(v.text, "to", 0);
+    while at do begin
+      n := n + 1;
+      at := StrPos(v.text, "to", at + 2);
+    end;
+  end;
+  foreach child in v:ChildViewFrames() do n := n + call wcCount with (child);
+  n;
+end;
+
 call walkSetup with ([2, 0, 45, 34, 14, 37], func()		// "Daniel" in ADB key codes
   call wcSwitchOn with (func() begin
     call penWriteWord with ("to", 60, 200);
     IdleStrokes();
     call waitFor with ("wordchooser: the word", func() call penFindPara with (GetRoot(), "to"), func() begin
       call wcCheck with ("the word is written", true);
-      Print("wordchooser: done, " & NumberStr(wcFailures) & " failed");
-      HostQuit();
+      call wcPassword with (func() begin
+        Print("wordchooser: done, " & NumberStr(wcFailures) & " failed");
+        HostQuit();
+      end);
     end, 30);
   end));

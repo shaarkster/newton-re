@@ -263,7 +263,7 @@ a second, not 46.
 `NEWTON_PENREPLAY_LATEST=1` with it as before the change.
 
 The pen file keeps more than the Newton is given (2026-12-16, for training
-handwriting recognisers - `newton-re_data/ideas/own-recognizer.md`):
+handwriting recognisers):
 
 - each point's **own time**, the motion event's (Android's event clock is
   `CLOCK_MONOTONIC`, the steady clock the traces are stamped with), so the
