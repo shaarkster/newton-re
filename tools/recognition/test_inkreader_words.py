@@ -4,7 +4,7 @@
 The list made from the Newton's own word lists is the one in use since
 2026-12-15: its size, its frequent words' bonuses, nothing outside the
 reader's alphabet; a damaged list is refused.  The build's own (BUILT, else not
-looked at) is the same, and a reMarkable package takes that one before the folder's.
+looked at) is the same, and a tablet's package takes that one before a folder's.
 Invocation: python3 tools/recognition/test_inkreader_words.py <ink-reader>/tools/full_words.py [BUILT words.tsv]
 """
 import subprocess, sys, tempfile, unittest
@@ -47,13 +47,16 @@ class LexiconWords(unittest.TestCase):
 
     def test_packaged(self):
         with tempfile.TemporaryDirectory() as tmp:
-            built = Path(tmp) / 'inkreader/words.tsv'
-            built.parent.mkdir()
-            built.touch()
-            newton, network = str(Path(tmp) / 'newton'), str(Path('files/model.bin'))
-            self.assertEqual(reader_files(newton, 'files'), (network, str(built)))
-            built.unlink()                              # (the folder's only where the build made none)
-            self.assertEqual(reader_files(newton, 'files'), (network, str(Path('files/words.tsv'))))
+            built, own = Path(tmp) / 'inkreader', Path(tmp) / 'own'
+            for folder, names in ((built, ('model.bin', 'words.tsv', 'CREDITS.txt')), (own, ('model.bin', 'words.tsv'))):
+                folder.mkdir()
+                for name in names:
+                    (folder / name).touch()
+            files = lambda folder: [Path(f) for f in reader_files(str(Path(tmp) / 'newton'), folder)]
+            self.assertEqual(files(''), [built / 'model.bin', built / 'words.tsv', built / 'CREDITS.txt'])
+            self.assertEqual(files(str(own)), [own / 'model.bin', built / 'words.tsv'])
+            (built / 'words.tsv').unlink()              # (the folder's only where the build made none)
+            self.assertEqual(files(str(own)), [own / 'model.bin', own / 'words.tsv'])
 
     def test_damaged_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

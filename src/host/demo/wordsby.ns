@@ -39,7 +39,7 @@ brChoose := func(done) begin
   call waitFor with ("wordsby: the Prefs icon", func() call brPrefsIcon with (), func() begin
     call tapCentre with (call brPrefsIcon with ());
     call waitFor with ("wordsby: Prefs", func() GetRoot().preferenceRoll.viewCObject, func() begin
-      call tapPrefsItem with ("Developer");
+      call tapPrefsItem with (GetGlobalVar('|HostDeveloper:host|).readersPanel.overview);
       call waitFor with ("wordsby: the panel", func() call brPicker with (), func() begin
         local picker := call brPicker with ();
         local names := "";

@@ -285,7 +285,12 @@ if(NEWTON_INKREADER)
     set(ink_reader_library inkreader_full)
     # the words it may read, made from the Newton's own word lists into
     # inkreader/ beside newton, where newton looks for them and for the
-    # network, model.bin, which is not made here (docs/recognition/ink-reader.md)
+    # network, model.bin: the reader's general one, unless one is there
+    # already (docs/recognition/ink-reader.md)
+    if(EXISTS ${INKREADER_ROOT}/network/model.bin AND NOT EXISTS ${CMAKE_CURRENT_BINARY_DIR}/inkreader/model.bin)
+        file(COPY ${INKREADER_ROOT}/network/model.bin ${INKREADER_ROOT}/network/CREDITS.txt
+             DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/inkreader)
+    endif()
     if(Python3_FOUND)
         file(GLOB lexicons CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/../romsrc/lexicons/*.words)
         set(ink_reader_words ${CMAKE_CURRENT_BINARY_DIR}/inkreader/words.tsv)
@@ -1830,11 +1835,10 @@ set_tests_properties(host.NewtonSecondThought PROPERTIES TIMEOUT 90
 # "Words read by" and "Compare the readers" in the Developer panel, for
 # experiments (recognition/WordReader.h, docs/recognition/ink-reader.md): the
 # word chosen among both readers' readings, all of them logged, and a
-# password's "not" shown to none.  The ink reader's network is not in the
-# repository: recognition.InkReader leaves a tiny one that reads every stroke
-# as an "o".  With NEWTON_INKREADER_FILES naming a folder with the real one's
-# model.bin and words.tsv, it is tried as well.
-set(NEWTON_INKREADER_FILES "" CACHE PATH "a folder with our handwriting reader's model.bin and words.tsv (host.NewtonWordsBy.real)")
+# password's "not" shown to none.  With a tiny network recognition.InkReader
+# leaves, that reads every stroke as an "o", and with the real one beside
+# newton, or in the folder NEWTON_INKREADER_FILES names.
+set(NEWTON_INKREADER_FILES "" CACHE PATH "a folder with our handwriting reader's model.bin and words.tsv (host.NewtonWordsBy.real); empty: the build's own")
 function(newton_wordsby_test name files reading)
     add_test(NAME ${name} COMMAND newton --display 320x480 --headless 200
              --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/wordsby.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
@@ -1848,6 +1852,8 @@ if(NEWTON_INKREADER)
     set_tests_properties(host.NewtonWordsBy PROPERTIES FIXTURES_REQUIRED inkreader_files)
     if(NEWTON_INKREADER_FILES AND EXISTS "${NEWTON_INKREADER_FILES}/model.bin" AND EXISTS "${NEWTON_INKREADER_FILES}/words.tsv")
         newton_wordsby_test(host.NewtonWordsBy.real "${NEWTON_INKREADER_FILES}" "to")
+    elseif(ink_reader_words AND EXISTS ${CMAKE_CURRENT_BINARY_DIR}/inkreader/model.bin)
+        newton_wordsby_test(host.NewtonWordsBy.real ${CMAKE_CURRENT_BINARY_DIR}/inkreader "to")
     endif()
 
     # "Learn my handwriting": the ink reader learns from a word once ten more are written - as it was left, or put

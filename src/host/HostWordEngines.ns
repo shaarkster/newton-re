@@ -39,7 +39,8 @@
 // English beside it: userConfiguration.hostWordChooser, off until it is set.
 //
 // For experiments, on a host with more than one way to read words, the
-// Developer panel (host/HostDeveloper.ns) has "Words read by": Rosetta, the
+// Developer panel (host/HostDeveloper.ns), or on a small screen a page of
+// their own, "Handwriting Readers", has "Words read by": Rosetta, the
 // project's own ink reader (host/HostInkReader.h), the two together, the
 // machine's.  The machine's is the checkbox above; the ink reader's two are
 // userConfiguration.hostWordsBy.  "Compare the readers" shows each word to all
@@ -115,7 +116,10 @@
 		if IsInteger(userConfiguration.hostWordsBy) then userConfiguration.hostWordsBy
 		else if userConfiguration.hostWordReader then 3 else 0,
 
-	// the experiments' two lines in the Developer panel, under its own
+	// the readers' lines in the Developer panel, under its own; where that
+	// would then be taller than the application area, either way up (Prefs
+	// could not open it: HostSettings.ns, "The pages"), on a page of their own.
+	// (developer.readersPanel: the panel they are on)
 	AddToDeveloper: func()
 	begin
 		local choices := HostWordsByChoices();
@@ -123,7 +127,8 @@
 		if Length(choices) < 2 or not developer then return nil;
 		local panel := developer.panel;
 		local top := panel.height - 20;
-		local steps := Clone(panel.stepChildren);
+		local height := panel.height + 46;
+		local steps := [];
 		AddArraySlot(steps,
 			{_proto: @190,												// protoLabelPicker
 			 viewBounds: {left: 10, top: top, right: -10, bottom: top + 16},
@@ -172,7 +177,7 @@
 					SetUserConfig('hostSecondThoughts, if viewValue then true else nil);
 					HostUseSecondThoughts(viewValue);
 				 end});
-			panel.height := panel.height + 22;
+			height := height + 22;
 		end;
 		local line := top + (if HostWordChooserTitle() then 66 else 44);
 		local both := nil;
@@ -195,7 +200,7 @@
 					HostRescueInk(viewValue);
 				 end});
 			line := line + 22;
-			panel.height := panel.height + 22;
+			height := height + 22;
 		end;
 		if HostCanLearnInk() then begin
 			AddArraySlot(steps,
@@ -222,11 +227,24 @@
 				 buttonClickScript: func()
 					AsyncConfirm("Forget everything the Ink Reader has learned of your handwriting? It cannot be undone.",
 						'okCancelDefaultCancel, func(yes) if yes then HostForgetInk())});
-			panel.height := panel.height + 44;
+			height := height + 44;
 		end;
-		panel.stepChildren := steps;
-		panel.height := panel.height + 46;
-		panel.viewBounds := {left: 0, top: 0, right: 0, bottom: panel.height};
+		local app := GetAppParams();
+		if height > Min(app.appAreaWidth, app.appAreaHeight) then begin
+			local up := top - 20;									// (from under the Developer's lines to the top)
+			foreach row in steps do
+				row.viewBounds := {left: row.viewBounds.left, top: row.viewBounds.top - up,
+					right: row.viewBounds.right, bottom: row.viewBounds.bottom - up};
+			panel := {_proto: @385, overview: "Handwriting Readers", icon: panel.icon, stepChildren: []};	// protoPrefsRollItem
+			height := height - up;
+			RegPrefs('|HostReaders:host|, panel);
+		end;
+		local rows := Clone(panel.stepChildren);
+		foreach row in steps do AddArraySlot(rows, row);
+		panel.stepChildren := rows;
+		panel.height := height;
+		panel.viewBounds := {left: 0, top: 0, right: 0, bottom: height};
+		developer.readersPanel := panel;
 	end,
 
 	Start: func()

@@ -6,7 +6,8 @@ meant in time to read the Newton's writing as well as Rosetta does or better.
 It is for experiments still, and off until chosen.  What it is, and how it was
 made, is in that repository; this page is how newton uses it.  What each setting
 does for the writer is in `docs/host-settings.md`, "The handwriting settings".  On a
-host that has its files, the Developer panel in Prefs has more lines, among them:
+host that has its files, the Developer panel in Prefs has more lines (on a small
+screen on a page of their own, "Handwriting Readers"), among them:
 
 - "Words read by": **Rosetta**; **Rosetta + Ink**, the word chosen from both
   readers' readings ("Both readers together", below); **Ink Reader**, its word
@@ -54,13 +55,15 @@ It never cuts the ink into letters, which is what makes it good at joined
 writing, where Rosetta is weak.  `InkReader.cpp` has no Newton headers and
 touches no object heap, so it can run on a thread of its own.
 
-## Its files (not in the repository)
+## Its files
 
 - `model.bin`: the network, written from a trained PyTorch model by
-  the reader's `tools/full_model.py` (its header gives the format).  No trained
-  network is in either repository: those so far are tuned to one person's hand.
-  The first ones were trained on the BRUSH set of handwriting, which is for
-  non-commercial use only; since 2026-12-20 they are trained on free data alone.
+  the reader's `tools/full_model.py` (its header gives the format).  The
+  reader's repository has a general one, which learnt from free data alone and
+  no one person's hand (`network/`, with the credits it must go with).
+  Configuring a build puts it in `<build>/host/inkreader/`, unless a `model.bin`
+  is there already: one of your own stays, and to have a newer general one
+  delete it and configure again.
 - `words.tsv`: the words it may read, a `word<TAB>bonus` line each, the bonus
   the natural logarithm of a frequent word's advantage (`word` alone has
   none), and at the end `<TAB>count`, how many words there are.
@@ -69,7 +72,7 @@ touches no object heap, so it can run on a thread of its own.
   how the list in use is made (byte for byte, ctest `tools.InkReaderWords`).
   A build with `NEWTON_INKREADER` on makes it: `<build>/host/inkreader/words.tsv`,
   again when a list in `romsrc/lexicons` changes (target `inkreader_words`; it
-  needs Python 3).  Only `model.bin` has to be put beside it.
+  needs Python 3).
 
 A damaged file is refused whole and the reader stays off, with a line on the
 standard error naming the file: a network of the wrong length or with a
@@ -246,17 +249,16 @@ known: how other writers fare, and what weeks of learning do.
 - ctest `host.NewtonWordsBy` (`src/host/demo/wordsby.ns`), with that tiny
   network: the Developer panel's choices, "to" read by each of them with the readers
   compared, a password's "not" shown to none.  `host.NewtonWordsBy.real` is the
-  same with the real one, registered only when the CMake cache's
-  `NEWTON_INKREADER_FILES` names a folder with the two files.
+  same with the real one: the build's, or that of the folder the CMake cache's
+  `NEWTON_INKREADER_FILES` names.
 - ctest `host.NewtonLearnInk` (`src/host/demo/learnink.ns`), with the tiny network:
   the panel's lines, a word left alone and one put right learnt after ten
   more, one edited and one deleted not, all of it forgotten, and learning turned off.
   `recognition.InkReader` has the learning itself, and its file, damaged ones too.
-- `tools/android/build_apk.py --inkreader <folder>` and
-  `tools/remarkable/package.py --inkreader <folder>` put the files in a package:
-  the folder's `model.bin`, and the `words.tsv` the build made beside the program
-  packed, else the folder's.
-  Not in one that is given away: see "Its files".
+- `tools/android/build_apk.py --inkreader` and `tools/remarkable/package.py
+  --inkreader` put the build's files in a package, the network's credits too;
+  `--inkreader <folder>` takes the network from the folder.  One tuned to a
+  person's hand is not for a package that is given away.
 - `test_WordChooser english-words.bin guesses.txt` takes the ink reader's readings too,
   after a `||`.
 

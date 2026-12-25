@@ -10,12 +10,12 @@
 #
 # Each build folder remembers both.  Sets INKREADER_ROOT, and makes the library
 # inkreader_full, which carries NEWTON_INKREADER=1 to what is linked with it.
-# (Its word list is made beside newton: host/CMakeLists.txt, inkreader_words.)
+# (Its word list is made and its network put beside newton: host/CMakeLists.txt.)
 option(NEWTON_INKREADER "build newton with the ink reader (a repository of its own)" OFF)
 set(NEWTON_INKREADER_SOURCE "" CACHE PATH "the ink reader's folder; empty: ink-reader beside newton-re, else fetched")
 # (the version newton-re was last tested with)
 set(INKREADER_URL https://github.com/shaarkster/ink-reader.git)
-set(INKREADER_VERSION cd32168f297a736539f64a3abd26d6a3db83388b)
+set(INKREADER_VERSION d4acc82e7d310a15a164dc43607a1c64f5912de4)
 
 if(NEWTON_INKREADER)
     set(INKREADER_ROOT "")
@@ -58,7 +58,7 @@ if(NEWTON_INKREADER)
     elseif(GIT_EXECUTABLE)
         execute_process(COMMAND ${GIT_EXECUTABLE} -C "${INKREADER_ROOT}" rev-parse HEAD
                         OUTPUT_VARIABLE version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        execute_process(COMMAND ${GIT_EXECUTABLE} -C "${INKREADER_ROOT}" status --porcelain -- full small/SmallReader.h package/rules.inc package/cut.inc CMakeLists.txt
+        execute_process(COMMAND ${GIT_EXECUTABLE} -C "${INKREADER_ROOT}" status --porcelain -- full network small/SmallReader.h package/rules.inc package/cut.inc CMakeLists.txt
                         OUTPUT_VARIABLE changed OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         if(NOT version STREQUAL INKREADER_VERSION OR changed)
             if(changed)

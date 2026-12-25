@@ -256,7 +256,8 @@ In Prefs, **Handwriting Recognition**:
   it, where the Newton writes the first.  The other guesses are still there
   with a double tap on the word.
 
-In Prefs, **Developer**, each only where newton has what it needs:
+In Prefs, **Developer**, or where that page would be taller than the screen, either
+way up, a page of their own, **Handwriting Readers**; each only where newton has what it needs:
 
 - **Words read by**: who reads what is written.  *Rosetta* is the Newton as
   Apple made it.  *Rosetta + Ink* has the ink reader, a newer reader still

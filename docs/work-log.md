@@ -9,17 +9,24 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
-## 2026-12-25: The ink reader's word list made by the build
+## 2026-12-25: The ink reader's word list and network put in place by the build
 
 - A build with `NEWTON_INKREADER` on makes `words.tsv` from `romsrc/lexicons`
   into `inkreader/` beside newton (target `inkreader_words`), and the tablets'
-  packages take that one; only the network, `model.bin`, still comes from
-  elsewhere (`docs/recognition/ink-reader.md`, "Its files").
+  packages take that one (`docs/recognition/ink-reader.md`, "Its files").
+- The ink reader's repository now has a general network, trained on free data
+  alone and on no one person's hand; a build puts it there too, unless one is
+  there, and `--inkreader` alone packs it.  Of 5,552 words in other people's
+  hands "Rosetta + Ink" reads 89% with it, Rosetta 58%.
 - A list kept by hand had gone stale: one from before 2026-12-19, with no count,
   which the reader refuses.
 - Measured on 6,000 words: the small reader's three lists (73,759 words) and
   all of them (73,831) give the same reading of every word, in either reader.
-- ctest `tools.InkReaderWords`: the build's list, and a reMarkable package's.
+- With a network beside newton in the tests, `host.NewtonHostPages` found that
+  the Developer page, 370 pixels with the debugger's lines and the readers', did not
+  open on a 240x320 screen.  Where it would not fit either way up the readers' lines
+  are now on a page of their own, "Handwriting Readers".
+- ctest `tools.InkReaderWords`: the build's list, and a tablet's package.
 
 ## 2026-12-24: The debugger in a web browser
 

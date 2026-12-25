@@ -36,7 +36,7 @@ liPanel := func(done) begin
   call waitFor with ("learnink: the Prefs icon", func() call liPrefsIcon with (), func() begin
     call tapCentre with (call liPrefsIcon with ());
     call waitFor with ("learnink: Prefs", func() GetRoot().preferenceRoll.viewCObject, func() begin
-      call tapPrefsItem with ("Developer");
+      call tapPrefsItem with (GetGlobalVar('|HostDeveloper:host|).readersPanel.overview);
       call waitFor with ("learnink: the panel", func() call findView with (GetRoot(), func(v) v.learnSwitch and v.viewCObject), done, 30);
     end, 30);
   end, 30);
