@@ -1,13 +1,21 @@
 # The ink reader in newton
 
-The project's own reader of handwritten words (`full/InkReader.h` of the
-[ink reader's own repository](https://github.com/shaarkster/ink-reader)),
-meant in time to read the Newton's writing as well as Rosetta does or better.
-It is for experiments still, and off until chosen.  What it is, and how it was
-made, is in that repository; this page is how newton uses it.  What each setting
-does for the writer is in `docs/host-settings.md`, "The handwriting settings".  On a
-host that has its files, the Developer panel in Prefs has more lines (on a small
-screen on a page of their own, "Handwriting Readers"), among them:
+The ink reader reads handwritten words.  It was written for newton-re, for the Einstein
+emulator and for real Newtons, and has a [repository of its
+own](https://github.com/shaarkster/ink-reader).  There are two sizes: newton uses the
+full-size reader, `full/InkReader.h`, and a package with a much smaller one is for
+Einstein and real Newtons, though it has not been tried on a real one yet.  The long-term
+aim is for it to read at least as well as Rosetta.  It is still experimental, and is off
+until it is chosen.
+
+This page describes in depth how newton uses it.  What the reader is and how it was made
+is in its own repository.  There are also a short introduction, [About the ink
+reader](ink-reader-about.md), and a [user guide](ink-reader-user-guide.md); what each
+setting does is in `docs/host-settings.md` too, "The handwriting settings".
+
+Where the reader's files are in place, Prefs has more settings, at the end of the
+Developer page or, on a small screen, on a page of their own, "Handwriting Readers".
+Among them are:
 
 - "Words read by": **Rosetta**; **Rosetta + Ink**, the word chosen from both
   readers' readings ("Both readers together", below); **Ink Reader**, its word
@@ -18,6 +26,49 @@ screen on a page of their own, "Handwriting Readers"), among them:
   word, and all their readings and times are logged.  One piece of writing then
   compares them all.  The writer waits for the slowest.  Off again when newton
   is started anew.
+
+## How it plugs in
+
+The ink reader reads a word's strokes and knows nothing of the Newton; Rosetta's code
+knows nothing of the ink reader.  Between them is one small interface, `SWordReader`
+(`recognition/WordReader.h`): ask, answer, give up, and learn.  A Boox's MyScript is
+plugged into the same one.
+
+| Part | Where | What it does |
+|---|---|---|
+| The reader | its own repository, `full/InkReader.h` | strokes in, up to five words with their chances out |
+| The build | `src/cmake/InkReader.cmake`, `src/host/CMakeLists.txt` | finds or fetches the reader; puts its network and word list beside newton |
+| The plug | `host/HostInkReader.cpp` | makes it a `SWordReader`: loads the files, reads on a thread of its own, keeps what is learnt |
+| The socket | `recognition/WordReader.cpp` | who reads (`UseWordsBy`), and merging two readers' lists |
+| The hand-over | `recognition/RosRecognizer.cpp`, `AskWordReaders` | shows the word to the reader and waits |
+| The choice | `recognition/WordChooser.cpp` | "Rosetta + Ink": which reading is written |
+| The settings | `host/HostWordEngines.ns` | the lines in Prefs, and what is kept |
+
+A word goes through them so:
+
+    pen strokes
+      -> Rosetta groups them into a word and reads it
+      -> AskWordReaders shows the ink reader the same strokes
+         (not for a password, a field that takes no words, or a letter at a time)
+      -> the answer, or after 0.7 s none
+      -> Rosetta + Ink: the word chooser picks among both readers' words
+         Ink Reader:    its words first, then Rosetta's
+         no answer:     Rosetta's, as without it
+      -> the Newton's own code writes the first and keeps the rest for the corrector
+
+**Alone** is so not quite alone.  With "Ink Reader" the words are its own, but
+Rosetta still cuts the ink into words, tells writing from drawing, and reads what
+the ink reader is not shown.  A wrong cut is Rosetta's: only "Rosetta + Ink" cuts
+again two words it took for one ("Both readers together", below).  To do
+without Rosetta the ink reader needs its own way of grouping strokes, which is NOT
+YET written.
+
+**The settings' page.**  The lines are put at the end of the Developer page
+(`AddToDeveloper`).  Where that page would then be taller than the application area,
+either way up, Prefs could not open it, so they are registered as a page of their
+own, "Handwriting Readers" (`|HostReaders:host|`); `readersPanel` of
+`|HostDeveloper:host|` is the page they are on.  ctest `host.NewtonHostPages`
+opens it at 240x320.
 
 ## Building newton with it
 
@@ -267,6 +318,15 @@ known: how other writers fare, and what weeks of learning do.
 On 1,801 words by four writers the network never learned from (2026-12-24, letters and
 figures only): Rosetta 61%, "Rosetta + Ink" here 90%, the package with the small reader
 87%.  Years and decades ("1980s") are still read better by the small reader.
+
+Those are with a network tuned to the owner's hand.  The general one, which a build
+puts in place (2026-12-25, the same measure):
+
+| Words | Rosetta | Ink reader | "Rosetta + Ink" |
+|---|---|---|---|
+| 5,552, twelve other writers | 58% | 90% | 89% |
+| 713 of the owner's, on the Boox | 73% | 86% | 93% |
+| 90 of the owner's, three notes on the Move | 69% | 88% | 93% |
 
 On 154 of the owner's words written on the Boox, with the word list: the ink reader
 135, Rosetta 128 (MyScript, the Boox's engine, 140).  On a short session on

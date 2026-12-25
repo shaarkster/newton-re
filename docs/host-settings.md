@@ -233,8 +233,12 @@ and its password lines are `_noAutoAdd`, so what is read there is not added
 to the writer's own words.  A new form with a password must do the same.  NOT
 YET: the ROM's own PIN pad (`protoPin`), whose taps the pen's files still hold.
 
+**Handwriting settings** follow these on a host with more than one way to read words,
+or, where the page would then be taller than the screen, either way up, are on a page
+of their own in Prefs, **Handwriting Readers** ("The handwriting settings", below).
+
 Nothing of these is kept: each tool starts off at every boot (the handwriting
-settings on the same page are kept: see below).  A new
+settings are kept, but for "Compare the readers").  A new
 developer tool goes here (a control in `HostDeveloper.ns`'s panel, a
 native in `HostDeveloper.cpp` if it needs the host), not on the Host
 page, which is the machine's settings.  ctest `host.NewtonDeveloperPanel`
@@ -284,7 +288,9 @@ wrong words still happen.  It reads English only.  It is good at joined
 writing, where Rosetta is weak.  Passwords are shown to neither the ink reader
 nor MyScript, and are never learnt ("Passwords", above).
 
-The ink reader is there only when newton was built with it and has its two
-files, which are not in the repository, so most copies of newton do not offer
-it (`docs/recognition/ink-reader.md`).  How the words are chosen is in
+The ink reader is there only when newton was built with it, which is not the
+default, so most copies of newton do not offer it.  Such a build puts its two
+files, a network and a word list, in place itself
+(`docs/recognition/ink-reader.md`); how to use it, with pictures, is in
+`docs/recognition/ink-reader-user-guide.md`.  How the words are chosen is in
 `docs/recognition/word-chooser.md`.

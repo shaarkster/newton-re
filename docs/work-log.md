@@ -27,6 +27,8 @@ bugs and ROM bugs found on the way.
   open on a 240x320 screen.  Where it would not fit either way up the readers' lines
   are now on a page of their own, "Handwriting Readers".
 - ctest `tools.InkReaderWords`: the build's list, and a tablet's package.
+- Written: `docs/recognition/ink-reader-about.md`, `ink-reader-user-guide.md`, and in
+  `ink-reader.md` how it plugs in.
 
 ## 2026-12-24: The debugger in a web browser
 
