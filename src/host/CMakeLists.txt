@@ -277,12 +277,15 @@ add_custom_command(
             -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostCardItems.ns ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     VERBATIM)
-# (the ink reader's connection, where it is built: cmake/InkReader.cmake)
-set(ink_reader "")
+# (the ink reader's connection, where it is built: cmake/InkReader.cmake - a
+# library of its own, without the Newton include paths: its <thread> reaches
+# <locale.h>, for which src/intl/Locale.h would be found on Windows)
 set(ink_reader_library "")
 if(NEWTON_INKREADER)
-    set(ink_reader HostInkReader.cpp)
-    set(ink_reader_library inkreader_full)
+    add_library(host_ink_reader STATIC HostInkReader.cpp)
+    target_include_directories(host_ink_reader PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/recognition)
+    target_link_libraries(host_ink_reader PUBLIC inkreader_full)
+    set(ink_reader_library host_ink_reader)
     # the words it may read, made from the Newton's own word lists into
     # inkreader/ beside newton, where newton looks for them and for the
     # network, model.bin: the reader's general one, unless one is there
@@ -308,7 +311,7 @@ if(NEWTON_INKREADER)
 endif()
 add_executable(newton newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostBreakLoop.cpp HostDebugger.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
-               ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp ${ink_reader}
+               ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
                HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
 target_link_libraries(newton PRIVATE ${ink_reader_library} newt host_debug_web host_views host_window hal_host_sound hal_timers hal_host_serial)
@@ -332,7 +335,7 @@ if(ANDROID)
     add_library(newton_android SHARED
                 newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostBreakLoop.cpp HostDebugger.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
-                ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp ${ink_reader}
+                ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
                 HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
     set_target_properties(newton_android PROPERTIES OUTPUT_NAME newton)

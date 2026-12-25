@@ -27,6 +27,9 @@ bugs and ROM bugs found on the way.
   open on a 240x320 screen.  Where it would not fit either way up the readers' lines
   are now on a page of their own, "Handwriting Readers".
 - ctest `tools.InkReaderWords`: the build's list, and a tablet's package.
+- With the reader newton did not build for Windows: `HostInkReader.cpp`'s <thread> reached
+  `intl/Locale.h` for <locale.h>.  It is a library of its own now, `host_ink_reader`,
+  without the Newton include paths.
 - Written: `docs/recognition/ink-reader-about.md`, `ink-reader-user-guide.md`, and in
   `ink-reader.md` how it plugs in.
 
