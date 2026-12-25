@@ -1,10 +1,12 @@
-# Our own handwriting reader
+# The ink reader in newton
 
 The project's own reader of handwritten words (`full/InkReader.h` of the
 [ink reader's own repository](https://github.com/shaarkster/ink-reader)),
 meant in time to read the Newton's writing as well as Rosetta does or better.
-It is for experiments still, and off until chosen.  On a host that has its
-files, the Developer panel in Prefs has two more lines:
+It is for experiments still, and off until chosen.  What it is, and how it was
+made, is in that repository; this page is how newton uses it.  What each setting
+does for the writer is in `docs/host-settings.md`, "The handwriting settings".  On a
+host that has its files, the Developer panel in Prefs has more lines, among them:
 
 - "Words read by": **Rosetta**; **Rosetta + Ink**, the word chosen from both
   readers' readings ("Both readers together", below); **Ink Reader**, its word
@@ -55,9 +57,10 @@ touches no object heap, so it can run on a thread of its own.
 ## Its files (not in the repository)
 
 - `model.bin`: the network, written from a trained PyTorch model by
-  the reader's `tools/full_model.py` (its header gives the format).  The
-  network so far was trained on the BRUSH set of handwriting, which is for
-  non-commercial use only, so no trained network goes into the repository.
+  the reader's `tools/full_model.py` (its header gives the format).  No trained
+  network is in either repository: those so far are tuned to one person's hand.
+  The first ones were trained on the BRUSH set of handwriting, which is for
+  non-commercial use only; since 2026-12-20 they are trained on free data alone.
 - `words.tsv`: the words it may read, a `word<TAB>bonus` line each, the bonus
   the natural logarithm of a frequent word's advantage (`word` alone has
   none), and at the end `<TAB>count`, how many words there are.
@@ -106,42 +109,42 @@ waits for its waiters, so a static one hung newton at exit.
 ## Both readers together
 
 With "Rosetta + Ink" (there when the word chooser's counts are too) the word chooser
-(`word-chooser.md`) chooses among Rosetta's readings, ours and its own
+(`word-chooser.md`) chooses among Rosetta's readings, the ink reader's and its own
 repairs, "Choose words that fit" ticked or not.  To its sum for a
-word it adds 0.2 times how far the word is under our best reading (natural
-logarithms; 8 at most, and for a word we do not have; up to 12 the surer we are of our
-best, by its chance above e^-2).  A word only we have
+word it adds 0.2 times how far the word is under the ink reader's best reading (natural
+logarithms; 8 at most, and for a word it does not have; up to 12 the surer it is of its
+best, by that one's chance above e^-2).  A word only the ink reader has
 counts as 150 over Rosetta's best score, and letters of Rosetta's with an accent or a mark that no
 English word has ("/eHace") are as unlikely as any letters that are no word.  Two readings are the same word when their letters
 and figures are, capitals and marks aside.
 
 Before the sum come rules made from the mistakes of both readers.  They are the
-reader's repository's (`package/rules.inc`, one copy for its package "Rosetta + Ink" and
+reader's repository's (`package/rules.inc`, one copy for its package for Newtons and
 for newton):
 
 - A number Rosetta misreads: "19705" is "1970s" and "loo!" "100!" when it has those
-  near, "SOs" is "50s", and a degree sign has a C or F after it.  When ours is a decade that
+  near, "SOs" is "50s", and a degree sign has a C or F after it.  When the ink reader's is a decade that
   begins as Rosetta's number does, it is the decade.  In the sum a decade counts as a
   number does, not as letters that are no word.
 - Rosetta's word stands unasked when it is on the lists, has the best score there is and
   no other is within 150.
 - A first guess without a letter in it (a number, a mark) stands otherwise,
-  unless ours is sure of a word: two letters and a chance of e^4.25, or three and e^-4 when
+  unless the ink reader is sure of a word: two letters and a chance of e^4.25, or three and e^-4 when
   Rosetta hardly believes its own ("#00." at 464 was "too.").  A lone digit is "I" at e^4.3.
 
 Words Rosetta took for one ("Megas" for "the gas") are cut at the gaps
-(`package/cut.inc`, `CutWords`), when its guess is no known word, ours reads the whole
+(`package/cut.inc`, `CutWords`), when its guess is no known word, the ink reader reads the whole
 badly (under e^-4.5) and every piece well (over e^1, two letters or more).  Of 937
 single words Rosetta had no word for none is cut, nor any of 727 numbers and 360 drawings; of 300
 pairs of words joined on purpose 113 are, 108 into just the two.
 
-Left to Rosetta alone: what it leaves as ink, and passwords.  Our best reading, when another
+Left to Rosetta alone: what it leaves as ink, and passwords.  The ink reader's best reading, when another
 was chosen, is the corrector's second, before the rest of Rosetta's.
 
-What it gains, one writer's words, right when the letters are; our network
+What it gains, one writer's words, right when the letters are; the network
 `tuned1`, which was tuned on another session of the same writer's:
 
-| Words | | Rosetta | Ours | The chooser | Both |
+| Words | | Rosetta | Ink reader | The chooser | Both |
 |---|---|---|---|---|---|
 | A passage on the Boox, 2026-12-17 | 128 | 109 | 120 | 115 | 121 |
 | A session on the Move, 2026-12-17 | 147 | 138 | 139 | 141 | 143 |
@@ -154,7 +157,7 @@ the chooser it made two words of the first worse ("time",
 networks) newton's chooser chose as the experiment it was made from, but for three: two
 from its counts being rounded, one from a misspelling its counts leave out.
 
-How sure we are, and the letters with odd marks, count since 2026-12-22 (chosen on 848 words of the
+How sure the ink reader is, and the letters with odd marks, count since 2026-12-22 (chosen on 848 words of the
 same writer's, six sittings).  With the network in use it puts five of them right
 ("conversations", "writing", "one.", "only", "after") and none wrong; on 226 later words
 the score stays 213.  With the network not tuned to the writer it also loses one ("But").
@@ -162,9 +165,9 @@ the score stays 213.  With the network not tuned to the writer it also loses one
 ## Words left as ink
 
 What Rosetta cannot read it leaves as ink (a score of 900 or worse), and with
-"Rosetta + Ink" our reader is not shown it: most of it is drawings, and our reader
+"Rosetta + Ink" the ink reader is not shown it: most of it is drawings, and the ink reader
 finds letters in anything.  "Read words left as ink (experimental)" in the Developer
-panel (`hostRescueInk` of the user configuration, off until ticked) shows it to our
+panel (`hostRescueInk` of the user configuration, off until ticked) shows it to the ink
 reader too, and its word is written when it has four letters or more and a chance of
 e^-4 at least (`ReaderWordRescuesSurely`).  Its log line ends "Ours's taken" or
 "Rosetta's taken" (the ink stays).  With "Ink Reader" alone any word of two letters
@@ -176,7 +179,7 @@ replayed at the pace it was written, stays ink without this and is "evening" wit
 (2026-12-22) "tomorrow" was read so and a drawing left alone.  Of a page of 36 drawings
 none passes the rule, with either network; Rosetta itself reads nearly all of them as
 letters, as it is meant to while the note's mode is Text.  In Shapes and Sketches
-Rosetta is not asked, so neither is our reader.
+Rosetta is not asked, so neither is the ink reader.
 
 ## Learning a hand
 
@@ -248,7 +251,7 @@ known: how other writers fare, and what weeks of learning do.
 - `tools/android/build_apk.py --inkreader <folder>` and
   `tools/remarkable/package.py --inkreader <folder>` put the files in a package.
   Not in one that is given away: see "Its files".
-- `test_WordChooser english-words.bin guesses.txt` takes our readings too,
+- `test_WordChooser english-words.bin guesses.txt` takes the ink reader's readings too,
   after a `||`.
 
 ## How it compares so far
@@ -257,8 +260,8 @@ On 1,801 words by four writers the network never learned from (2026-12-24, lette
 figures only): Rosetta 61%, "Rosetta + Ink" here 90%, the package with the small reader
 87%.  Years and decades ("1980s") are still read better by the small reader.
 
-On 154 of the owner's words written on the Boox, with the word list: ours
+On 154 of the owner's words written on the Boox, with the word list: the ink reader
 135, Rosetta 128 (MyScript, the Boox's engine, 140).  On a short session on
-the Move (2026-12-17): where both had the same word, ours was right and
+the Move (2026-12-17): where both had the same word, the ink reader was right and
 Rosetta wrong 4 times (for, country, today, to), the other way round twice
 (and, hill).
