@@ -216,6 +216,11 @@ which the host had nothing behind, is gone from the list
   `NEWTON_TRACE_INKWORDS`
   together, switched as newton runs.  Nothing written while a form with a
   password line is open is traced, nor the pen recorded (below).
+- **Debugger at errors**: an error no handler takes opens the debugger on the
+  screen (`docs/host-debugger.md`); the same as `NEWTON_DEBUGGER=1`.
+  Under it, **in a web browser** has it there instead, and **Let other
+  computers connect** lets browsers on other machines in; the address and the
+  key to type are shown below.  Not on the T-Deck, whose build has no debugger.
 
 **Passwords.**  While a form with a password line is open, and for two
 seconds after, nothing that is written is recorded: not the traces, whoever

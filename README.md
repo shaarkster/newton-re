@@ -59,8 +59,173 @@ does and what is still NOT YET is in [docs/](docs/) -
 [docs/newt/README.md](docs/newt/README.md) for the boot, and
 [docs/next-steps.md](docs/next-steps.md) for what is left.
 
-Run the tests with `ctest --test-dir build/host` (about 460 of them; a
+Run the tests with `ctest --test-dir build/host` (about 540 of them; a
 build without the ROM image simply skips the few that compare against it).
+
+### Debugging NewtonScript
+
+An exception nothing catches prints one line, which says what went wrong but
+not where:
+
+```
+!!! Exception: evt.ex.fr.type;type.ref.frame {errorCode: -48418, value: NIL}
+```
+
+Set `NEWTON_TRACE_EXCEPTIONS` before starting `newton` (or `newtonscript`) and
+every exception prints the NewtonScript stack as it is thrown:
+
+```powershell
+$env:NEWTON_TRACE_EXCEPTIONS = "1"
+build\host\host\newton --package app.pkg
+```
+
+In a Windows Command Prompt the first line is `set NEWTON_TRACE_EXCEPTIONS=1`;
+on Linux and macOS put `NEWTON_TRACE_EXCEPTIONS=1` in front of the command.
+Add `> log.txt 2>&1` to keep the output in a file.
+
+```
+--- evt.ex.fr.type;type.ref.frame: {errorCode: -48418, value: NIL}
+Stack trace:
+   3 : (functions.length) [native]
+       Receiver: (vars.myApp)
+       0 [arg 0]: NIL
+   2 : #E4FA90F1.total : 10
+       Receiver: (vars.myApp)
+       0 [arg 0]: 8
+       1: 7
+   1 : #E4FA90F1.Outer : 10
+```
+
+The innermost call comes first: here `Outer` called `Total`, which took the
+`Length` of NIL.  The number after a function's name is its position in the
+bytecode, not a source line; below it are the receiver, the arguments and the
+local variables.  Exceptions that a `try` goes on to catch are traced too, the
+ROM's own among them.
+
+* **The debugger on the screen** stops a failing script and lets you fix it
+  there and carry on - [below](#the-debugger-on-the-screen).
+* **`SetDebugMode(true)`** is a NewtonScript function, not an option.  It makes
+  the stack traces accurate (without it they carry a warning that they may not
+  be) but does not turn them on.  Call it from your own code, or put it in a
+  file and start `newton` with `--script debug.ns`; it lasts until `newton`
+  quits.
+* **`stackTracePrintDepth := 1`**, a global set the same way, prints more of
+  each object in the trace (the default is 0).
+* **A program that seems stuck**: when no task has run for about 10 seconds
+  `newton` prints what it was doing, the NewtonScript stack included, without
+  being asked.
+* **`breakOnThrows := true`** stops at each exception as it is thrown and lets
+  you look around from the terminal `newton` was started in - below.
+
+To stop where an exception is thrown, start `newton` from a terminal with a
+script that sets the global:
+
+```
+// debug.ns:  newton --script debug.ns --package app.pkg
+SetDebugMode(true);
+breakOnThrows := true;
+```
+
+When something throws, the Newton stops and the terminal asks for NewtonScript,
+a line at a time, until `ExitBreakLoop()`:
+
+```
+    !!! Exception: evt.ex.fr.type;type.ref.frame {errorCode: -48418, value: NIL}
+Entering break loop
+break 1> StackTrace()
+break 1> myApp.names := []
+break 1> ExitBreakLoop()
+```
+
+The exception then goes on to whatever catches it.  The Newton's screen does
+not answer the pen meanwhile, but its window still closes.  Some things to know:
+
+* It stops for exceptions that a `try` would have caught too.
+* `breakOnThrows := nil`, typed at the prompt, stops the breaking.  Inside a
+  function write `vars.breakOnThrows := true`; without `vars.` it only sets a
+  local variable.
+* A mistake typed at the prompt that throws breaks again, one level deeper:
+  the number in the prompt goes up, and each `ExitBreakLoop()` leaves one level.
+* `BreakLoop()` in your own code stops there in the same way.
+* Without a terminal to read (or at the end of its input) the break loop ends
+  by itself.  Releases up to v0.0.5 have no prompt: there `breakOnThrows`
+  freezes `newton`.
+
+[tools/host/README.md](tools/host/README.md) has the tools for debugging the
+reconstruction itself.
+
+#### The debugger on the screen
+
+`newton` has a debugger in the Newton itself, in the manner of Smalltalk's and
+Common Lisp's.  When an error is thrown that nothing catches, the script stops
+where it is and a window opens on it, and the script can go on from there once
+you have put things right.  Releases up to v0.0.6 do not have it.
+
+Turn it on by any of:
+
+* ticking "Debugger at errors" on the Developer page of Prefs;
+* starting `newton` with `--debugger screen`, or with the environment variable
+  `NEWTON_DEBUGGER=1`;
+* calling `|HostDebugger:host|:Switch(true)` from a script.
+
+The page's setting lasts until `newton` quits.  The Newton runs more slowly
+while the debugger is on.
+
+<p align="center"><img src="docs/images/debugger.png" width="320" alt="The debugger's window: the error, the calls on the stack with total chosen, its variables, and a line of NewtonScript that mends the error"></p>
+
+Here `myApp:outer(4)` called `total`, which took the `Length` of `names` while it
+was still nil.  Tapping Run sets `names`; tapping Restart then calls `total`
+again, and `outer` gets its answer as if nothing had gone wrong.
+
+* **The calls** are at the top, the innermost first, each with what it was in
+  the middle of.  Tap one to choose it.
+* **Variables** are the chosen call's.  Tap a frame or an array to look inside
+  it, and the heading to come back; tap a plain value to change it.
+* **Do** runs a line of NewtonScript inside the chosen call, with its variables
+  and its `self`.  The line can set them, or replace a function:
+  `self.total := func(x) x + 1`.
+
+| Button | What happens to the script |
+|---|---|
+| Continue | the error goes where it would have gone without the debugger |
+| Restart | the chosen call is made again, by the new function if you replaced it |
+| Return | the chosen call returns the value of the Do line |
+| Stop | the script is abandoned |
+
+`Debugger()` in your own code opens the window at that point.  While the debugger
+is on, `BreakLoop()`, breakpoints and `breakOnThrows` open it too, in place of the
+terminal's prompt.
+
+##### In a web browser
+
+The debugger can be a web page instead, which leaves the Newton's screen as the
+script had it - useful when what you are debugging is a view - and lets you type
+on a real keyboard when the Newton has none:
+
+```powershell
+build\host\host\newton --package app.pkg --debugger web
+```
+
+It prints an address such as `http://127.0.0.1:8086/#qs4urszt`.  Open that and
+keep the page open; a script that goes wrong appears there.
+
+<p align="center"><img src="docs/images/debugger-web.jpg" width="720" alt="The debugger as a web page: the error and the ways to go on, the calls, the chosen call's variables opened as a tree, a line that has been run, and the open views"></p>
+
+* `--debugger lan` lets a browser on another computer connect, for a Newton on a
+  tablet or a phone.  Prefs' Developer page has the same two choices, and shows
+  the address and the key to type.
+* The page also lists the open views with their places and sizes, and their
+  slots.
+* With no page open, the debugger opens on the Newton's screen as usual.
+
+The page can run any NewtonScript, so it wants the key in the address, which is
+new each time.  It is plain HTTP: use `lan` only on a network you trust.
+
+##### Limits
+
+It shows no source and does not step through code, and it debugs one script at a
+time.  The T-Deck builds do not have it.
+[docs/host-debugger.md](docs/host-debugger.md) has the rest, and how it works.
 
 ### Where it runs
 

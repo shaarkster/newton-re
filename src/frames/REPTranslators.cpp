@@ -348,9 +348,14 @@ PStdioInTranslator::Init(void* context)
 }
 
 // ROM 0x001f97b4 Idle__18PStdioInTranslatorFv
+// DEVIATION: a break loop whose input has ended is ended too, as the null
+// out translator ends one; the ROM's goes round for ever (newtonscript with
+// a file for its input).
 long
 PStdioInTranslator::Idle()
 {
+	if (gBreakLoopDone != nil && fInput != nil && feof(fInput))
+		*gBreakLoopDone = true;
 	return 0;
 }
 
@@ -749,6 +754,8 @@ REPflush(void)
 void
 REPExceptionNotify(Exception* exception)
 {
+	if (IsDebugUnwind(exception))		// DEVIATION: the host's debugger abandoning a script (Interpreter.h)
+		return;
 	ExceptionName name = (ExceptionName) exception->name;
 	if (Subexception(name, (ExceptionName) "evt.ex.msg"))
 	{

@@ -169,7 +169,7 @@ else()
 endif()
 # the host's fonts (HostFontRaster.h): GDI on Windows, none elsewhere yet
 # (win32/HostFontRaster.cpp's #else)
-add_library(host_window STATIC ${host_window_source} ${host_audio_source} HostPenReplay.cpp HostPenRecord.cpp win32/HostFontRaster.cpp HostMapping.cpp)
+add_library(host_window STATIC ${host_window_source} ${host_audio_source} HostPenReplay.cpp HostPenRecord.cpp HostConsole.cpp win32/HostFontRaster.cpp HostMapping.cpp)
 target_include_directories(host_window PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(NEWTON_HOST_WINDOW STREQUAL "remarkable")
     target_link_libraries(host_window PUBLIC rt pthread dl)
@@ -225,6 +225,29 @@ add_custom_command(
             -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostDeveloper.ns ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     VERBATIM)
+# host/HostDebugger.ns, the debugger on the screen, compiled in the same way
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/HostDebugger.ns
+            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp -DNAME=gHostDebuggerSource
+            -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostDebugger.ns ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    VERBATIM)
+# the debugger's web server (HostDebugWeb.h) and its page, HostDebugger.html:
+# a library of its own, without the Newton include paths
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerPage.cpp
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/HostDebugger.html
+            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerPage.cpp -DNAME=gHostDebuggerPage
+            -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostDebugger.html ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    VERBATIM)
+add_library(host_debug_web STATIC HostDebugWeb.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerPage.cpp)
+target_link_libraries(host_debug_web PUBLIC hal_host_sockets)
+find_package(Threads)
+if(Threads_FOUND)
+    target_link_libraries(host_debug_web PUBLIC Threads::Threads)
+endif()
 # host/HostWordEngines.ns, the host's engines in the Handwriting Recognition
 # slip (recognition/WordEngines.h), compiled in the same way
 add_custom_command(
@@ -261,12 +284,12 @@ if(NEWTON_INKREADER)
     set(ink_reader HostInkReader.cpp)
     set(ink_reader_library inkreader_full)
 endif()
-add_executable(newton newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
+add_executable(newton newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostBreakLoop.cpp HostDebugger.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp ${ink_reader}
                ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
                HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
-target_link_libraries(newton PRIVATE ${ink_reader_library} newt host_views host_window hal_host_sound hal_timers hal_host_serial)
+target_link_libraries(newton PRIVATE ${ink_reader_library} newt host_debug_web host_views host_window hal_host_sound hal_timers hal_host_serial)
 if(NEWTON_HOST_WINDOW STREQUAL "remarkable")
     target_sources(newton PRIVATE remarkable/Slumber.cpp)      # the tablet's sleep (it has the Newton's headers, the window library none)
 endif()
@@ -285,13 +308,13 @@ if(ANDROID)
     target_include_directories(newton_android_main PRIVATE ${native_app_glue} ${CMAKE_CURRENT_SOURCE_DIR}/android ${CMAKE_SOURCE_DIR})
     target_link_libraries(newton_android_main PUBLIC android log)
     add_library(newton_android SHARED
-                newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
+                newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostBreakLoop.cpp HostDebugger.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp ${ink_reader}
                 ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
                 HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
     set_target_properties(newton_android PROPERTIES OUTPUT_NAME newton)
-    target_link_libraries(newton_android PRIVATE newton_android_main ${ink_reader_library} newt host_views host_window hal_host_sound hal_timers hal_host_serial)
+    target_link_libraries(newton_android PRIVATE newton_android_main ${ink_reader_library} newt host_debug_web host_views host_window hal_host_sound hal_timers hal_host_serial)
     target_link_options(newton_android PRIVATE -u ANativeActivity_onCreate)
     target_compile_definitions(newton_android PRIVATE "NEWTON_DEFAULT_OBJECTS=\"${NEWTON_OBJECTS_FILE}\"")
 endif()
@@ -1398,8 +1421,38 @@ add_test(NAME host.NewtonDeveloperPanel COMMAND newton --display 320x480 --headl
          --store ${CMAKE_CURRENT_BINARY_DIR}/developer.store
          --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/developer.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
 set_tests_properties(host.NewtonDeveloperPanel PROPERTIES TIMEOUT 300
-                     PASS_REGULAR_EXPRESSION "has Developer, has no AppleTalk.*profiling on.*the profile written to .*developer.store.nsprofile.txt.*profiling off.*Log handwriting, not logging.*developer: handwriting logged.*handwriting not logged.*developer: done"
+                     PASS_REGULAR_EXPRESSION "has Developer, has no AppleTalk.*profiling on.*the profile written to .*developer.store.nsprofile.txt.*profiling off.*Log handwriting, not logging.*developer: handwriting logged.*handwriting not logged.*the debugger on.*the debugger off.*the web server for this computer.*it says the key.*others let in.*the web server off.*developer: done"
                      FAIL_REGULAR_EXPRESSION "waited in vain|fell over|!!! Exception")
+# the debugger on the screen (HostDebugger.h, demo/debugger.ns,
+# docs/host-debugger.md) at each kind of screen a host gives it, and switched
+# on from the environment
+foreach(size 240x320 320x480 480x320 810x1080)
+    add_test(NAME host.NewtonDebugger.${size} COMMAND newton --display ${size} --headless 200 --erase
+             --store ${CMAKE_CURRENT_BINARY_DIR}/debugger-${size}.store
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/debugger.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(host.NewtonDebugger.${size} PROPERTIES TIMEOUT 300
+                         PASS_REGULAR_EXPRESSION "restart, by the pen and the keys: ok.*runaway recursion: ok.*stop: ok.*drawn after all: ok.*debugger: done"
+                         FAIL_REGULAR_EXPRESSION "waited in vain|FAILED|could not open|fell over")
+endforeach()
+add_test(NAME host.NewtonDebuggerAtBoot COMMAND ${CMAKE_COMMAND} -E env NEWTON_DEBUGGER=1
+         $<TARGET_FILE:newton> --display 320x480 --headless 120 --erase
+         --store ${CMAKE_CURRENT_BINARY_DIR}/debuggerboot.store
+         --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/debuggerboot.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(host.NewtonDebuggerAtBoot PROPERTIES TIMEOUT 200
+                     PASS_REGULAR_EXPRESSION "debuggerboot: on.*debuggerboot: done"
+                     FAIL_REGULAR_EXPRESSION "waited in vain|could not open")
+# ... and in a web browser, whose part tools/host/debugweb.py plays (HostDebugWeb.h, demo/debuggerweb.ns)
+if(Python3_FOUND)
+    add_test(NAME host.NewtonDebuggerWeb
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/host/debugweb.py --
+                     $<TARGET_FILE:newton> --display 320x480 --headless 200 --erase --serial-port none
+                     --store ${CMAKE_CURRENT_BINARY_DIR}/debuggerweb.store --debugger web:0
+                     --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/debuggerweb.ns
+             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(host.NewtonDebuggerWeb PROPERTIES TIMEOUT 300
+                         PASS_REGULAR_EXPRESSION "debugweb: done"
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|went on after Stop|window yes|has not run a task")
+endif()
 # the T-Deck Pro's quick sheet and lock screen (HostQuickSheet.h,
 # demo/quicksheet.ns; installed on every host): pulled open and closed, the
 # screen locked from it, a tap at the slider's end and a short drag leaving
@@ -2570,6 +2623,25 @@ add_test(NAME host.NewtonPrefsScrollRomBug COMMAND newton --display 320x480 --he
 set_tests_properties(host.NewtonPrefsScrollRomBug PROPERTIES TIMEOUT 120 ENVIRONMENT "NEWTON_ROM_BUGS=1"
                      PASS_REGULAR_EXPRESSION "prefsscroll: down, [1-9][0-9]* points wrong.*prefsscroll: done"
                      FAIL_REGULAR_EXPRESSION "waited in vain")
+
+# breakOnThrows (host/HostBreakLoop.cpp): the break loop read from the
+# terminal, tools/host/consolelines.py typing at it; and with no input to
+# read, the loop ended instead of the machine stopped
+add_test(NAME host.NewtonBreakLoop
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/host/consolelines.py
+                 --line "StackTrace()" --line "names := 6 * 7" --line "ExitBreakLoop()"
+                 -- $<TARGET_FILE:newton> --headless 60 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/breakloop.ns
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(host.NewtonBreakLoop PROPERTIES TIMEOUT 120
+                     PASS_REGULAR_EXPRESSION "-48418, value: NIL.*Entering break loop.*break 1> .*Stack trace:.*[.]total : .*[.]outer : .*break 1> #[0-9A-F]+ +42.*Exiting break loop.*breakloop: caught -48418.*breakloop: done"
+                     FAIL_REGULAR_EXPRESSION "has not run a task")
+add_test(NAME host.NewtonBreakLoopNoInput
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/host/consolelines.py --close
+                 -- $<TARGET_FILE:newton> --headless 60 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/breakloop.ns
+         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(host.NewtonBreakLoopNoInput PROPERTIES TIMEOUT 120
+                     PASS_REGULAR_EXPRESSION "Entering break loop.*no more input.*Exiting break loop.*breakloop: caught -48418.*breakloop: done"
+                     FAIL_REGULAR_EXPRESSION "has not run a task")
 
 # a protoBasicEndpoint over TCP (comms/NewScriptEndpoint.h): the NIE's
 # 'inet service and 'itrs remote socket, to the echo server newton runs

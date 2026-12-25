@@ -154,6 +154,12 @@
 	preferences panel's "GPS receiver on" and "GPS receiver" move it,
 	unplug it or change its kind (docs/comms/gps.md).
 
+	--debugger switches on the NewtonScript debugger (host/HostDebugger.h,
+	docs/host-debugger.md): screen opens it on the Newton's screen, web in a
+	browser on this computer and lan in a browser on any that can reach it
+	(port 8086 by default); the address, with the key it wants, is printed.
+	NEWTON_DEBUGGER in the environment is the same.
+
 	--mesh-air lan[:port] makes this newton a LoRa mesh node
 	(hal/host/HostMesh.h: a MeshCore chat node, as the T-Deck Pro is)
 	whose radio is a pretend one: packets are datagrams to the UDP
@@ -216,6 +222,7 @@
 #include "HostSettings.h"
 #include "HostQuickSheet.h"
 #include "HostDeveloper.h"
+#include "HostDebugger.h"
 #include "HostMapping.h"
 #include "ROMImport.h"
 #include "memory/host/KernelHeap.h"
@@ -253,6 +260,7 @@
 #include "WordChooser.h"
 #include "HostRestart.h"
 #include "HostCStack.h"
+#include "HostConsole.h"
 #include "FunctionProfiler.h"
 #include "Colour.h"
 #include "os600/kernel/host/TaskRuntime.h"
@@ -362,7 +370,7 @@ Usage(void)
 					"              [--mesh-air lan[:port]] [--mesh-name name]\n"
 					"              [--gps sim[:lat,lon[,knots]]|fixed:lat,lon[,alt]|nmea:file|tcp:host:port|gpsd[:host[:port]]|serial:device[@baud]]\n"
 					"              [--gps-kind nmea|tripmate] [--gps-port 1|2]\n"
-					"              [--ipp-printer uri]\n"
+					"              [--ipp-printer uri] [--debugger screen|web[:port]|lan[:port]]\n"
 					"By default it boots the object file built from romsrc/ (NEWTON_OBJECTS overrides);\n"
 					"--rom boots a ROM image instead.\n"
 #if NEWTON_NS64
@@ -764,8 +772,10 @@ NewtonPreMain(void)
 	HostQuickSheetSetPowerOff(EndTheRun, nil);
 	HostInstallQuickSheet();			// (host/HostQuickSheet.h: the lock screen and its notifications, its lock before a sleep, the T-Deck Pro's quick sheet)
 	HostInstallSettings();				// (the Host preferences panel, after Network Printers)
+	HostInstallDebugger();				// (host/HostDebugger.h: the debugger on the screen, which the Developer panel switches)
 	HostInstallDeveloper();				// (the Developer preferences panel, after it: the Prefs list's last)
 	HostInstallWordEngines();			// (the host's handwriting engines in the Handwriting Recognition slip)
+	HostInstallBreakLoop();				// (host/HostConsole.h: breakOnThrows and BreakLoop() read the terminal)
 	InstallJournalHostNatives();		// (testing/Journal.h: JournalReplayWords, for the recognisers' replay metrics)
 	// the boot sound (TNotebook::InitToolbox), which may still be playing,
 	// kept out of what is counted as played, which is what the script's
@@ -1313,6 +1323,11 @@ main(int argc, char** argv)
 			gIRLanInterface = argv[++i];
 		else if (strcmp(argv[i], "--cell-port") == 0 && i + 1 < argc)
 			gCellPort = strtol(argv[++i], nil, 0);
+		else if (strcmp(argv[i], "--debugger") == 0 && i + 1 < argc)
+		{
+			if (!HostDebuggerSetMode(argv[++i]))
+				return Usage();
+		}
 		else if (strcmp(argv[i], "--mesh-air") == 0 && i + 1 < argc)
 			gMeshAir = argv[++i];
 		else if (strcmp(argv[i], "--quick-sheet") == 0)

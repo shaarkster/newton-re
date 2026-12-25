@@ -780,7 +780,8 @@ asking the global `DebugHashToName` when defined), `SearchForObjectName`/
 `CheckForObjectName` (`"vars"`, `"vars.foo"`, `"functions.bar"`, the
 built-in functions) and `PrintWellKnownObject`; the natives `StackTrace`,
 `SetDebugMode`, `BreakLoop` (a nested REP in the receiver's context, run by
-`REPBreakLoop`/`BreakLoop` until `ExitBreakLoop` sets the done flag),
+`REPBreakLoop`/`BreakLoop` until `ExitBreakLoop` sets the done flag; in
+`newton` its lines come from the terminal, `host/HostBreakLoop.cpp`),
 `Write`, `Load` (`ParseFile`) and `stats`.  `TInterpreter::GetLocalFromStack`,
 `SetLocalOnStack` and `GetSelfFromStack` go through it.  `Uriah` is the heap dump
 (below); NOT YET RECONSTRUCTED: `NTKStackTrace`.  `test_Printer` inspects the stack from a native
@@ -972,7 +973,9 @@ The heap dump is here: `Uriah` (`gPrintMaps`, `gUriahROM`,
 `UriahBinaryObjects`, and `gVerboseGC` reports each collection through
 the REP before the dump.  `TNSDebugAPI::Return` was never written in the
 ROM: it throws -48215, "not implemented".  `vars.breakOnThrows` enters the
-break loop once per exception name (`gDeveloperNotified`).
+break loop once per exception name (`gDeveloperNotified`).  The host's
+debugger on the screen hangs on `gDebuggerHook`, called by `HandleException`
+before anything is unwound (`docs/host-debugger.md`).
 
 ## An integer is thirty bits, however wide the host's word is
 

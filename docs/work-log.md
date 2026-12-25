@@ -9,6 +9,49 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-24: The debugger in a web browser
+
+- The owner asked for the debugger's window as a small web server, so that it
+  does not cover the views being debugged and a machine with no keyboard can
+  have one: `--debugger web|lan[:port]`, `NEWTON_DEBUGGER`, or the Developer
+  page's two new boxes (`docs/host-debugger.md`, "In a web browser";
+  `host/HostDebugWeb.cpp`, `HostDebugger.html`).  Every request wants a key,
+  and only this computer is listened to unless others are let in.
+- The page also shows the open views.  With no page open the window opens on
+  the Newton as before.
+- ctest `host.NewtonDebuggerWeb`; the Developer page is now in
+  `host.NewtonHostPages`, which checks that pages fit a 240x320 screen.
+- `HostSockets.cpp`'s table of sockets is locked as one is added: three
+  threads of the host's make them now.
+
+## 2026-12-24: A debugger on the screen
+
+- The owner asked for a debugger in the environment itself, in the manner of
+  Smalltalk's and Common Lisp's: an error nothing catches stops the script and
+  opens a window with its calls, their variables and a line run in the call
+  chosen; the script goes on by Continue, Restart, Return or Stop
+  (`docs/host-debugger.md`; `host/HostDebugger.cpp`, `HostDebugger.ns`, the
+  hook and the unwinding in `frames/Interpreter.cpp`).  On from Prefs'
+  Developer page or `NEWTON_DEBUGGER=1`; ctests `host.NewtonDebugger.<size>`
+  and `host.NewtonDebuggerAtBoot`.
+- Found on the way: a modal dialog opened inside a `viewDrawScript` is clipped
+  to that view, and what it uncovers as it closes is not drawn again.
+- Not in the T-Deck's build; no source display and no stepping.
+
+## 2026-12-24: breakOnThrows usable in newton
+
+- `breakOnThrows` (and `BreakLoop()`) froze newton: its REP has the ROM's null
+  in translator but the host's stdio out translator, and only the null *out*
+  translator ends a break loop that nobody can answer.  A break loop now reads
+  the terminal (`host/HostBreakLoop.cpp`), the reading done by a thread
+  outside the Newton (`host/HostConsole.h`) while the newt task sleeps, so the
+  other tasks run and the window closes.  With no input left the loop ends,
+  in `newtonscript` too (DEVIATION in `PStdioInTranslator::Idle`).
+- The README's "Debugging NewtonScript" says how to use it; ctests
+  `host.NewtonBreakLoop` and `host.NewtonBreakLoopNoInput`.
+- The T-Deck's console still has the old behaviour: its lines are run by the
+  newt task, which a break loop holds (`host/esp32/main/newtonmain.cpp`).
+
 ## 2026-12-24: "Rosetta + Ink" level with the ink reader's package
 
 The package for real Newtons had learned more from its mistakes than newton had.
