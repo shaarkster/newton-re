@@ -20,6 +20,8 @@
 //                              point every few pixels, a little wobble,
 //                              the pen pausing at each corner
 //   penRound(cx, cy, r)        a circle's points from the right anticlockwise
+//   penNotesLayout()           the view of Notes that lists the entries shown and scrolls
+//   penDownArrow()             the button bar's down arrow
 //   penFindPolys(v, into)      the shapes (polygon views, class 82) under v
 //                              that are not ink, added to into
 //
@@ -193,4 +195,31 @@ penFindPolys := func(v, into)
       foreach child in v:ChildViewFrames() do
         call penFindPolys with (child, into);
     into;
+  end;
+
+// the notes' layout: the view that lists the entries shown and scrolls
+penNotesLayout := func()
+  begin
+    local found;
+    local walk;
+    walk := func(v) begin
+        if not found and v.entries and v.viewScrollDownScript then found := v;
+        foreach c in v:ChildViewFrames() do call walk with (c);
+      end;
+    if GetRoot().paperroll then call walk with (GetRoot().paperroll);
+    found;
+  end;
+
+// the button bar's down arrow: the clickable view with a buttonPressedScript
+// lowest on the screen (the up arrow sits above it)
+penDownArrow := func()
+  begin
+    local best;
+    local walk;
+    walk := func(v) begin
+        if v.buttonPressedScript and v.iconPro and (not best or v:GlobalBox().top > best:GlobalBox().top) then best := v;
+        foreach c in v:ChildViewFrames() do call walk with (c);
+      end;
+    call walk with (GetRoot());
+    best;
   end;

@@ -14,40 +14,13 @@
 // Prints "buttonbararrow: <step>: ok" or "FAILED", and "buttonbararrow: done, N failed".
 
 HostInclude("common.ns");			// waitFor, walkSetup
-HostInclude("penhelpers.ns");		// penStroke
+HostInclude("penhelpers.ns");		// penStroke, penNotesLayout, penDownArrow
 
 bbFailures := 0;
 bbCheck := func(what, ok)
   begin
     if not ok then bbFailures := bbFailures + 1;
     Print("buttonbararrow: " & what & (if ok then ": ok" else ": FAILED"));
-  end;
-
-// the notes' layout: the view that lists the entries shown and scrolls
-bbLayout := func()
-  begin
-    local found;
-    local walk;
-    walk := func(v) begin
-        if not found and v.entries and v.viewScrollDownScript then found := v;
-        foreach c in v:ChildViewFrames() do call walk with (c);
-      end;
-    if GetRoot().paperroll then call walk with (GetRoot().paperroll);
-    found;
-  end;
-
-// the button bar's down arrow: the clickable view with a buttonPressedScript
-// lowest on the screen (the up arrow sits above it)
-bbDownArrow := func()
-  begin
-    local best;
-    local walk;
-    walk := func(v) begin
-        if v.buttonPressedScript and v.iconPro and (not best or v:GlobalBox().top > best:GlobalBox().top) then best := v;
-        foreach c in v:ChildViewFrames() do call walk with (c);
-      end;
-    call walk with (GetRoot());
-    best;
   end;
 
 bbLine := func(y, andThen)
@@ -68,13 +41,13 @@ bbFinish := func()
 
 call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin
     call bbLine with (150, func() call bbLine with (230, func() call bbLine with (310, func() begin
-        local l := call bbLayout with ();
+        local l := call penNotesLayout with ();
         local n := 0;
         while l.viewOriginY > 0 or Length(l.entries) < 4 and n < 10 do begin l:viewScrollUpScript(); n := n + 1 end;
         RefreshViews();
         local shown := Length(l.entries);
         call bbCheck with ("four notes, the first at the top", shown = 4 and l.viewOriginY = 0);
-        local arrow := call bbDownArrow with ();
+        local arrow := call penDownArrow with ();
         call bbCheck with ("the button bar's down arrow", arrow <> nil);
         if not arrow then return call bbFinish with ();
         local box := arrow:GlobalBox();

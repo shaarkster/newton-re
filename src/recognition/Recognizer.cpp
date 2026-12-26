@@ -346,6 +346,36 @@ TEventRecognizer::ID(void)
 }
 
 
+// DEVIATION: whether a tap was the start of writing: a small "i" is short and
+// quick enough for one after a pause (Boox, 2026-12-26: "it" was read "t", and
+// the caret jumped to the i).  As TScrubRecognizer does, a moment is waited in which
+// its dot or the next letter could begin; one that begins where the second tap of a
+// double tap would is no writing.  The caret waits longer for a double tap anyway.
+const ULong kWritingFollowsTicks = 12;
+
+static Boolean
+WritingFollows(TStroke* tap)
+{
+	long wait = (long) kWritingFollowsTicks - (long) (GetTicks() - tap->fUpTime);
+	if (wait > 0 && wait <= (long) kWritingFollowsTicks)
+		::Sleep(wait * kTicksToTimeUnits);
+	FPoint from;
+	tap->GetFPoint(0, &from);
+	for (long i = 0; i < 64; i++)
+	{
+		TSStroke* stroke = gStrokeQ->fStrokes[i];
+		if (stroke == nil || stroke == tap || stroke->TestFlags(kStrokeTaken) || stroke->Count() == 0
+		 || stroke->fDownTime <= tap->fUpTime || stroke->fDownTime >= tap->fUpTime + kWritingFollowsTicks)
+			continue;
+		FPoint to;
+		stroke->GetFPoint(0, &to);
+		if (CheapDistPoint(&from, &to) >= ToFixed(gDoubleTapDistance))
+			return true;
+	}
+	return false;
+}
+
+
 // ROM 0x00143b20 HandleUnit__16TEventRecognizerFP11TUnitPublic
 // The command for the click event, when the click's stroke is the last
 // written: aeTap; aeDoubleTap and aeTapDrag only when both clicks were on
@@ -355,12 +385,14 @@ TEventRecognizer::HandleUnit(TUnitPublic* unit)
 {
 	ULong command = 0;
 	TClickEventUnit* eventUnit = (TClickEventUnit*) unit->fUnit;
-	if (OnlyStrokeWritten((TStrokeUnit*) gController->GetIndexedStroke(eventUnit->fMinStroke)))
+	TStrokeUnit* strokeUnit = (TStrokeUnit*) gController->GetIndexedStroke(eventUnit->fMinStroke);
+	if (OnlyStrokeWritten(strokeUnit))
 	{
 		switch (eventUnit->Event())
 		{
 		case kTapClick:
-			command = aeTap;
+			if (strokeUnit == nil || gStrokeQ == nil || !WritingFollows(strokeUnit->fStroke))
+				command = aeTap;
 			break;
 		case kDoubleTapClick:
 			if (gRecognition.fPrevClickView == gRecognition.fClickView)

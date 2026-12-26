@@ -249,11 +249,39 @@ newTrollLayout := {
 		self:PixelScrollBy(0, (-viewOriginY2))
 	end,
 	// the down arrow: to the next entry (by the rest of the top entry's height),
-	// or by a view's height less 4 lines when only one entry is shown
+	// or by a view's height less 4 lines when only one entry is shown (less when its
+	// writing ends on the page: see the DEVIATION)
 	viewScrollDownScript: func() begin
-		local box, l2, count, l4;
+		local box, l2, count, l4, line, views, view, top, last, i;
 		l2 := ((box := self:LocalBox()).bottom - (if viewLineSpacing then (4 * viewLineSpacing) else 24));
 		l4 := (if ((count := Length(entries)) > 1) then (entries[0].height - viewOriginY) else l2);
+		// DEVIATION: when the writing ends on the page shown, its last two lines go
+		//  to the top, to write on under; the ROM kept the page's bottom four
+		//  lines, blank or not, and the last words left the screen (Boox,
+		//  2026-12-26).  Once they are there, the last note scrolls no further.
+		if count = 1 then begin
+				top := self:GlobalBox().top;
+				views := [self:ChildViewFrames()[0]];
+				i := 0;
+				while i < Length(views) do begin
+						view := views[i];
+						i := i + 1;
+						foreach child in view:ChildViewFrames() do begin
+								if BAnd(view.viewClass, 65535) <> clEditView then
+									AddArraySlot(views, child)
+								else if not last or child:GlobalBox().bottom - top > last then begin
+										last := child:GlobalBox().bottom - top;
+										line := GetVariable(view, 'viewLineSpacing)	// the page's rules, not the layout's
+									end
+							end
+					end;
+				if last and line and last <= box.bottom then begin
+						if last >= 3 * line then
+							l4 := Min(l2, last - 2 * line)
+						else if not dataCursor:clone():Next() then
+							return nil
+					end
+			end;
 		self:PixelScrollBy(0, l4)
 	end,
 	// shared with the other roll layouts

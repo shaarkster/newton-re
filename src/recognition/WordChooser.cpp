@@ -15,6 +15,7 @@
 #include <string.h>
 #if NEWTON_INKREADER
 #include "small/SmallReader.h"		// (WholeWord)
+#include "full/InkChooser.h"
 #endif
 
 // What one step of a thing is worth, in hundredths of Rosetta's score
@@ -31,6 +32,7 @@ const double	kShortWordCount		= 20000;	// what a repair of a short word must be 
 const long		kMaxWord			= 72;
 const long		kMaxGuesses			= 16;
 const long		kRepairedGuesses	= 5;
+const long		kInkLetters			= 7;		// of a word left as ink that is mended all the same
 // ... and with another reader's readings (docs/recognition/ink-reader.md)
 const double	kOursWeight			= 0.2;		// a natural logarithm under its best reading
 const double	kNotOurs			= 8;		// how far under it a word it does not have is, and the most any is
@@ -617,6 +619,36 @@ Settled(char** words, const unsigned short* scores, long count, bool letters,
 #endif
 
 
+#if NEWTON_INKREADER
+// What the ink reader's chooser asks of a word (full/InkChooser.h)
+static double
+InkChance(void*, const char* text, bool* listed)
+{
+	char word[kMaxWord];
+	long key = KeyOf(text, word);
+	*listed = key >= 0 && gListed[key];
+	return ChanceAfter(gBefore, key >= 0 ? key : (long) kNone, true);
+}
+
+
+// Rosetta's readings and the ink reader's weighed by what was learnt from other
+// people's writing, `out` being one more guess; it is changed when another is better
+static void
+WeighAll(char** words, const unsigned short* scores, long count, const char* const* ours, const float* chances, long ourCount,
+		 char* out, size_t room)
+{
+	InkGuess rosettas[kMaxGuesses], readers[kMaxGuesses];
+	for (long i = 0; i < count; i++)
+		rosettas[i] = { words[i], (double) scores[i] };
+	for (long i = 0; i < ourCount; i++)
+		readers[i] = { ours[i], (double) chances[i] };
+	const char* best = ChooseInkGuess(rosettas, count, readers, ourCount, out, InkChance, nullptr);
+	if (best != nullptr && best != out)
+		snprintf(out, room, "%s", best);
+}
+#endif
+
+
 // How far under the other reader's best reading the word is
 static double
 FarFromOurs(const char* word, const char* const* ours, const float* chances, long ourCount)
@@ -667,6 +699,7 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		letters = letters || (IsWordChar(*p) && !IsDigit(*p) && *p != '_');
 #if NEWTON_INKREADER
 	char number[InkRules::kNumberRoom];
+	const long readings = ourCount;
 	const char* settled = ours != nullptr && scores[0] < kInkScore
 						? InkRules::Settled(words, scores, count, letters, ours, chances, ourCount, cut, number) : nullptr;
 #else
@@ -778,6 +811,37 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		}
 	}
 
+	// left as ink, but a long word but for one slip ("recgnize" at 949): of 65 such words with
+	// their truth known this mends 4, all rightly; from six letters on it begins to err
+	if (scores[0] >= kInkScore)
+	{
+		double least = 0;
+		for (long i = 0; i < count && i < kRepairedGuesses; i++)
+		{
+			char spelt[kMaxWord];
+			long n = Letters(words[i], spelt);
+			if (n < kInkLetters)
+				continue;
+			for (uint32_t w = gLengthStarts[n - 1]; w < gLengthStarts[n + 2]; w++)
+			{
+				long candidate = (long) gByLength[w];
+				const char* word = gWords[candidate];
+				long length = (long) strlen(word);
+				if (length < kInkLetters || !gListed[candidate])
+					continue;
+				double slips = Slips(spelt, n, word, length, 1);
+				if (slips > 1)
+					continue;
+				double value = kRepairCost * slips / 100 - kLanguageWeight * Chance(candidate, word);
+				if (repaired == kNone || value < least)
+				{
+					least = value;
+					key = repaired = candidate;
+				}
+			}
+		}
+	}
+
 	if (repaired != kNone)
 		SpellAs(words[0], gWords[repaired], out, room);
 	else
@@ -787,9 +851,13 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 	if (settled == nullptr && ours != nullptr && InkRules::Decade(out, number))
 		settled = number;							// ("SOs" is no word)
 	if (settled != nullptr)
+		snprintf(out, room, "%s", settled);
+	const bool weighed = settled == nullptr && ours != nullptr && readings > 0 && scores[0] < kInkScore;
+	if (weighed)
+		WeighAll(words, scores, count, ours, chances, readings, out, room);
+	if (settled != nullptr || weighed)
 	{
 		char word[kMaxWord];
-		snprintf(out, room, "%s", settled);
 		key = KeyOf(out, word);
 	}
 #endif

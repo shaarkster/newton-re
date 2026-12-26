@@ -703,6 +703,9 @@ RosRecCheckWords(char** words, UniChar* scores, ULong strokes, ULong count)
 		const char* merged[kWordReaderMaxWords + 10];
 		UniChar mergedScores[kWordReaderMaxWords + 10];
 		long n = MergeReaderWords(&answer, words, scores, (long) count, merged, mergedScores, kWordReaderMaxWords + 10);
+		// (a word it mended is written, not left as ink)
+		for (long i = 0; other && scores[0] >= kWordReaderInkScore && i < n; i++)
+			mergedScores[i] = kWordReaderRescueScore;
 		self->AddRosettaWordsToInterpretation(target, (ULong) n, (char**) merged, mergedScores);
 	}
 	else

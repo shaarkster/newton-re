@@ -1,0 +1,88 @@
+// The button bar's down arrow in a note whose writing ends on the page shown:
+// its last two lines go to the top of the page, and what is written then stays
+// under them (newTrollLayout's viewScrollDownScript, DEVIATION); a second tap
+// leaves them there.  A note longer than the page scrolls a page less four lines,
+// as the ROM's does.
+//
+//   build/host/host/newton --display 320x480 --headless 90 --script src/host/demo/notescroll.ns
+//
+// Prints "notescroll: <step>: ok" or "FAILED", and "notescroll: done, N failed";
+// build/notescroll.pgm is the page scrolled and written on.
+
+HostInclude("common.ns");			// waitFor, walkSetup
+HostInclude("penhelpers.ns");		// penWriteWord, penFindPara, penNotesLayout, penDownArrow
+
+nsFailures := 0;
+nsCheck := func(what, ok)
+  begin
+    if not ok then nsFailures := nsFailures + 1;
+    Print("notescroll: " & what & (if ok then ": ok" else ": FAILED"));
+  end;
+
+nsTap := func(andThen)
+  begin
+    local arrow := call penDownArrow with ();
+    local box := arrow:GlobalBox();
+    HostPenTap((box.left + box.right) div 2, (box.top + box.bottom) div 2);
+    call waitFor with ("notescroll: the tap", func() HostPenReplayDone(), func() begin
+        local up := Ticks();
+        call waitFor with ("notescroll: the scroll", func() Ticks() - up > 60, andThen, 10);
+      end, 10);
+  end;
+
+// a new note of so many lines at the top of the page: ==> its paragraph
+nsNote := func(lines)
+  begin
+    local text := "line";
+    for i := 2 to lines do text := text & "\nline";
+    GetRoot().paperroll:MakeTextNote(text & " end", true);
+    RefreshViews();
+    call penFindPara with (GetRoot(), text & " end");
+  end;
+
+// where the note's writing ends (its views are made again as it scrolls)
+nsEnd := func(text, top)
+  begin
+    local found := call penFindPara with (GetRoot(), text);
+    local box := nil;
+    if found then box := found:GlobalBox();
+    if box then box.bottom - top else -1000;
+  end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin
+    local para := call nsNote with (8);
+    local text := Clone(para.text);		// (the paragraph's view is made again as the note scrolls)
+    local l := call penNotesLayout with ();
+    call waitFor with ("notescroll: the note", func() Length(l.entries) = 1 and l.viewOriginY = 0, func() begin
+        local line := GetVariable(para, 'viewLineSpacing);		// the page's rules
+        local layoutLine := GetVariable(l, 'viewLineSpacing);
+        local top := l:GlobalBox().top;
+        call nsCheck with ("a note of eight lines, alone on the page", para <> nil);
+        call nsTap with (func() begin
+            local left := call nsEnd with (text, top);
+            call nsCheck with ("its last two lines are at the top (" & left & " pixels, " & line & " a line)", left = 2 * line);
+            call nsTap with (func() begin
+                local now := call nsEnd with (text, top);
+                call nsCheck with ("a second tap leaves them there", now = left);
+                local y := top + left + 2 * line;
+                call penWriteWord with ("ton", 60, y);
+                local up := Ticks();
+                IdleStrokes();
+                call waitFor with ("notescroll: ton", func() Ticks() - up > 40 and call penFindPara with (GetRoot(), "ton"), func() begin
+                    local ton := call penFindPara with (GetRoot(), "ton");
+                    local b := ton:GlobalBox();
+                    call nsCheck with ("a word written under them stays there (" & b.bottom - y & ")", Abs(b.bottom - y) <= line);
+                    ScreenSnapshot("build/notescroll.pgm");
+                    call nsNote with (40);
+                    call waitFor with ("notescroll: a note longer than the page", func() Length(l.entries) = 1 and l.viewOriginY = 0, func() begin
+                        call nsTap with (func() begin
+                            call nsCheck with ("it scrolls a page less four lines", l.viewOriginY = l:LocalBox().bottom - 4 * layoutLine);
+                            Print("notescroll: done, " & nsFailures & " failed");
+                            HostQuit();
+                          end);
+                      end, 10);
+                  end, 20);
+              end);
+          end);
+      end, 10);
+  end);

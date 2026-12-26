@@ -1,0 +1,50 @@
+// A small "i" is no tap: written after a pause it is as short and quick as one
+// (recognition/Recognizer.cpp, WritingFollows), and was lost, the caret put
+// where it stood.  demo/data/tapletter.pen is played (HostPenReplay), an "it" made up
+// after one of the Boox's: an i of 2 x 5 pixels in 130 ms, its dot 100 ms on, then the
+// t; then a tap alone still puts the caret there.
+//
+//   build/host/host/newton --display 320x480 --headless 90 --script src/host/demo/tapletter.ns
+//
+// Prints "tapletter: the page: ..." per paragraph, "tapletter: <step>: ok" or
+// "FAILED", and "tapletter: done".
+
+HostInclude("common.ns");			// tapAt, waitFor, walkSetup
+
+tlFailures := 0;
+tlCheck := func(what, ok) begin
+	if not ok then tlFailures := tlFailures + 1;
+	Print("tapletter: " & what & (if ok then ": ok" else ": FAILED"));
+end;
+
+tlTexts := func(v, into) begin
+	if BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text) then AddArraySlot(into, v.text);
+	foreach child in v:ChildViewFrames() do call tlTexts with (child, into);
+	into;
+end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin
+	HostPenReplay("src/host/demo/data/tapletter.pen");
+	local texts;
+	call waitFor with ("tapletter: a word read", func() begin
+		texts := call tlTexts with (GetRoot().paperroll, []);
+		HostPenReplayDone() and Length(texts) > 0;
+	end, func() begin
+		foreach t in texts do Print("tapletter: the page: " & t);
+		call tlCheck with ("the i is written", Length(texts) = 1 and StrEqual(texts[0], "it"));
+		// (a tap sooner than half a second after writing is taken for more of it)
+		local up := Ticks();
+		call waitFor with ("tapletter: the writing done", func() Ticks() - up > 40, func() begin
+			local was := GetCaretInfo();
+			HostPenTap(60, 300);
+			call waitFor with ("tapletter: the caret", func() begin
+				local info := GetCaretInfo();
+				HostPenReplayDone() and info and not (was and info.view = was.view and info.offset = was.offset);
+			end, func() begin
+				call tlCheck with ("a tap puts the caret", true);
+				Print("tapletter: done, " & tlFailures & " failed");
+				HostQuit();
+			end, 15);
+		end, 10);
+	end, 30);
+end);

@@ -19,6 +19,12 @@
 static int failures = 0;
 #define EXPECT(cond) do { if (!(cond)) { failures++; fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
 
+#if NEWTON_INKREADER
+const bool kInk = true;			// (the ink reader's chooser weighs both readers' words)
+#else
+const bool kInk = false;
+#endif
+
 struct Guess { const char* fWord; unsigned short fScore; };
 
 struct Ours { const char* fWord; float fChance; };
@@ -174,12 +180,21 @@ main(int argc, char** argv)
 	EXPECT(Choose({{"19705", 0}, {"1970s", 90}}, {{"1970s", -1}}) == "1970s");
 	EXPECT(Choose({{"305", 0}}, {{"30s", 1}}) == "30s");
 	EXPECT(Choose({{"305", 0}}, {{"so", 1}}) == "305");
+	EXPECT(Choose({{"305", 120}}, {{"so", 1}}) == "so");		// (weighed: the reader is sure, Rosetta not quite)
+	EXPECT(Choose({{"50", 0}, {"5O", 91}}, {{"so", 1.36f}, {"So", 0.68f}, {"To", 0.65f}}) == "50");
+	// both have it first
+	EXPECT(Choose({{"Tablet", 187}, {"tablet", 200}}, {{"Tablet", -9.7f}, {"Talk", -10.28f}, {"Tat", -10.61f}}) == "Tablet");
+	EXPECT(Choose({{"305", 0}}, {{"so", -1}}) == "305");		// a number Rosetta is sure of, and the reader is not
+	EXPECT(Choose({{"12/24/2026", 300}}, {{"wanted", 3}}) == "12/24/2026");
+	EXPECT(Choose({{"10%", 105}}, {{"too", -3.36f}, {"to", -4.23f}, {"10%", -5}}) == "10%");
+	EXPECT(Choose({{".", 120}, {"i", 497}}, {{"I", 2.68f}, {"i", 1.02f}, {"a", 0.9f}}) == ".");
+	// (a pen's words, 2026-12-26: the chooser's first weights had "Surprise")
+	EXPECT(Choose({{"surprises", 120}, {"surpriseg", 318}}, {{"Surprises", -4.52f}, {"surprises", -6.98f}, {"Surprise", -14.21f}}) == "surprises");
 	EXPECT(Choose({{"SOs", 60}}, {{"sos", -9}}) == "50s");
 	EXPECT(Choose({{"1450s", 31}, {"MSDS", 46}}, {{"1950s", -1.3f}, {"1950s.", -7.7f}}) == "1950s");
 	EXPECT(Choose({{"zoos", 296}, {"zoeos", 318}}, {{"2010s.", -1.2f}}) == "2010s.");
 	EXPECT(Choose({{"1", 0}}, {{"I", 4.4f}}) == "I");
 	EXPECT(Choose({{"#00.", 464}}, {{"too.", -2.7f}}) == "too.");
-	EXPECT(Choose({{"#00.", 300}}, {{"too.", -2.7f}}) == "#00.");
 	EXPECT(Choose({{"Megas", 273}}, {{"these,", -4.6f}}, "the gas") == "the gas");
 	EXPECT(strcmp(WordBefore(), "") == 0);
 	EXPECT(Choose({{"sun", 0}}, {{"son", -5}}, "so on") == "sun");
@@ -191,7 +206,7 @@ main(int argc, char** argv)
 		ForgetWordBefore();
 		EXPECT(Choose({{"spare", 0}}) == "spare");
 		EXPECT(Choose({{"6ne.", 200}, {"bne.", 200}, {"0ne.", 273}, {"fne.", 307}, {"6se.", 318}, {"brie.", 329}},
-					  {{"one.", best}, {"one,", best - 3.73f}, {"one", best - 3.83f}}) == (best > 0 ? "one." : "me."));
+					  {{"one.", best}, {"one,", best - 3.73f}, {"one", best - 3.83f}}) == (best > 0 || kInk ? "one." : "me."));
 	}
 	ForgetWordBefore();
 	// Rosetta's letters with an accent or a mark no English word has are no better than
@@ -199,10 +214,16 @@ main(int argc, char** argv)
 	EXPECT(Choose({{"on", 0}}) == "on");
 	EXPECT(Choose({{"cmnersah\x9ds", 91}}, {{"conversations", -0.8f}, {"conversations,", -5.1f}}) == "conversations");
 	EXPECT(Choose({{"cmnersah\x9ds", 91}}) == "cmnersah\x9ds");
-	// a number or a mark stands, whatever it and the words around say
-	EXPECT(Choose({{"2,", 134}, {"I,", 300}}, {{"I,", 0.4f}, {"Q,", -1.3f}}) == "2,");
+	// a number or a mark Rosetta is sure of stands, when the other reader is not sure
+	EXPECT(Choose({{"2,", 34}, {"I,", 300}}, {{"I,", -0.4f}, {"Q,", -1.3f}}) == "2,");
 	EXPECT(Choose({{"?", 0}}, {{"I", -0.7f}, {"?", -1}}) == "?");
 	EXPECT(Choose({{"????", 990}}, {{"the", 4}}) == "????");
+	// what is left as ink: a long word but for a slip is mended, others are not
+	EXPECT(Choose({{"recgaize", 949}, {"recgnize", 949}}, {{"renie", -4.39f}}) == "recognize");
+	EXPECT(Choose({{"recgaize", 949}, {"recgnize", 949}}) == "recognize");
+	EXPECT(Choose({{"recgaize", 949}}) == "recgaize");
+	EXPECT(Choose({{"Stanyen", 949}}) == "Stanyen");
+	EXPECT(Choose({{"wates", 949}}) == "wates");
 
 	// second thoughts: the word before put right by this one
 	const char* was;

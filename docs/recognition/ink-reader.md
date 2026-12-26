@@ -171,7 +171,7 @@ With "Rosetta + Ink" (there when the word chooser's counts are too) the word cho
 repairs, "Choose words that fit" ticked or not.  To its sum for a
 word it adds 0.2 times how far the word is under the ink reader's best reading (natural
 logarithms; 8 at most, and for a word it does not have; up to 12 the surer it is of its
-best, by that one's chance above e^-2).  A word only the ink reader has
+best, by that one's chance above e^-2).  That is the first choice; the trained chooser, below, has the last word.  A word only the ink reader has
 counts as 150 over Rosetta's best score, and letters of Rosetta's with an accent or a mark that no
 English word has ("/eHace") are as unlikely as any letters that are no word.  Two readings are the same word when their letters
 and figures are, capitals and marks aside.
@@ -186,9 +186,33 @@ for newton):
   number does, not as letters that are no word.
 - Rosetta's word stands unasked when it is on the lists, has the best score there is and
   no other is within 150.
-- A first guess without a letter in it (a number, a mark) stands otherwise,
-  unless the ink reader is sure of a word: two letters and a chance of e^4.25, or three and e^-4 when
+- A first guess without a letter in it (a number, a mark) becomes the ink reader's
+  best at once when the ink reader is sure of a word: two letters and a chance of e^4.25, or three and e^-4 when
   Rosetta hardly believes its own ("#00." at 464 was "too.").  A lone digit is "I" at e^4.3.
+
+When none of these rules settles it, the **trained chooser** has the last word
+(`full/InkChooser.h` in the reader's repository, `WeighAll` here).  It weighs 26 facts about
+each reading of either reader, and about the first choice above, a repaired word perhaps; what each is
+worth was learnt from 39 other people's writing.  The word before and how common a word is
+come from the word chooser's counts.  Some of Rosetta's best stand
+unweighed (`Stands` there): dates and times, a mark alone, a number it is sure of when the ink reader is not
+sure of its own, and a word of five letters or more both have first.
+
+What Rosetta leaves as ink (900 and over) is written after all when it is a word of seven letters or more and one slip from
+a listed one ("recgnize": "recognize"; `ChooseWord`).  Of 65 such words with the truth known 4 were mended, none
+wrongly; from six letters on it began to err.  It was not tried on drawings.
+
+Letters and figures right,
+network and Rosetta the same:
+
+| Words, 2026-12-26 | | Before | With it |
+|---|---|---|---|
+| Real words by 30 people, none learnt from | 1,764 | 84.3% | 89.1% |
+| Put together, four other writers | 1,801 | 88.5% | 90.7% |
+| The owner's saved words | 713 | 91.7% | 93.5% |
+
+The real words are 30 different ones, short and common: everyday writing should gain less.
+The owner's words were looked at while it was made.
 
 Words Rosetta took for one ("Megas" for "the gas") are cut at the gaps
 (`package/cut.inc`, `CutWords`), when its guess is no known word, the ink reader reads the whole
@@ -196,7 +220,7 @@ badly (under e^-4.5) and every piece well (over e^1, two letters or more).  Of 9
 single words Rosetta had no word for none is cut, nor any of 727 numbers and 360 drawings; of 300
 pairs of words joined on purpose 113 are, 108 into just the two.
 
-Left to Rosetta alone: what it leaves as ink, and passwords.  The ink reader's best reading, when another
+Left to Rosetta alone: what else it leaves as ink, and passwords.  The ink reader's best reading, when another
 was chosen, is the corrector's second, before the rest of Rosetta's.
 
 What it gains, one writer's words, right when the letters are; the network

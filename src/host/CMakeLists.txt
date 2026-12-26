@@ -1774,6 +1774,22 @@ set_tests_properties(host.NewtonOverwrite PROPERTIES TIMEOUT 180
                      PASS_REGULAR_EXPRESSION "the page reads .too.: ok.*overwrite: done, 0 failed"
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain")
 
+# an "it" whose i is as short and quick as a tap (demo/tapletter.ns): written,
+# not taken for one (WritingFollows, recognition/Recognizer.cpp)
+add_test(NAME host.NewtonTapLetter COMMAND newton --display 320x480 --headless 90
+         --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/tapletter.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+set_tests_properties(host.NewtonTapLetter PROPERTIES TIMEOUT 180
+                     PASS_REGULAR_EXPRESSION "the i is written: ok.*a tap puts the caret: ok.*tapletter: done, 0 failed"
+                     FAIL_REGULAR_EXPRESSION "FAILED|waited in vain")
+
+# the down arrow in a note whose writing ends on the page (demo/notescroll.ns):
+# its last two lines go to the top, and one longer than the page scrolls a page
+add_test(NAME host.NewtonNoteScroll COMMAND newton --display 320x480 --headless 90
+         --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/notescroll.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+set_tests_properties(host.NewtonNoteScroll PROPERTIES TIMEOUT 180
+                     PASS_REGULAR_EXPRESSION "notescroll: done, 0 failed"
+                     FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+
 # the button bar's down arrow tapped as the pen taps it, held 150 ms
 # (demo/buttonbararrow.ns): Notes scrolls one note - the arrow's repeat while
 # held is paced (protoExtrasControlButton, DEVIATION); unpaced, a tap scrolled

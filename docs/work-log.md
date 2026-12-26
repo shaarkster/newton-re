@@ -9,6 +9,31 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-26: The down arrow keeps the last words
+
+- In a note alone on the page the down arrow went a page less four lines, blank
+  or not, so the words just written left the screen (Boox).  When the writing ends
+  on the page its last two lines go to the top now, and stay there at a second tap
+  (`viewScrollDownScript`, `romsrc/objects/newtapp/newTrollLayout.ns`, DEVIATION).
+  ctest `host.NewtonNoteScroll`.
+
+## 2026-12-26: A small "i" is no tap
+
+- On the Boox a small, quick "i" after a pause was taken for a tap: "it" was read
+  "t", and the caret jumped to where the i stood.  After a tap 12 ticks are waited
+  now for writing to go on beside it (`WritingFollows`, `recognition/Recognizer.cpp`,
+  as the ROM waits after a gesture).  ctest `host.NewtonTapLetter`.
+
+## 2026-12-26: "Rosetta + Ink": a chooser that learned
+
+- When none of the ink reader's rules settles a word, its trained chooser has the
+  last word among both readers' readings and the word chooser's own (`WeighAll`
+  in `recognition/WordChooser.cpp`; `docs/recognition/ink-reader.md`, "Both readers
+  together").  Of 1,764 real words by 30 people it never learnt from it gets 89.1%
+  right, 84.3% before, and 93.5% of the owner's saved words, 91.7% before.
+- The ink reader's general network is a new one, better with strangers' writing.  What a tablet
+  has learnt of its writer's hand fits only the network it was learnt with.
+
 ## 2026-12-25: The ink reader's word list and network put in place by the build
 
 - A build with `NEWTON_INKREADER` on makes `words.tsv` from `romsrc/lexicons`
