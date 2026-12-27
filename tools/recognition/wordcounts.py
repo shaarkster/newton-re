@@ -13,7 +13,7 @@ Inputs:
 Output: the file (big-endian on every host):
     'NWCH', version 1, words, pairs, total count of words        (5 longs)
     the words, sorted by byte, each with a zero at its end; length first (long)
-    a byte of flags for each word: 1 = on the Newton's lists
+    a byte of flags for each word: 1 = on the Newton's lists, 3 = only with a capital
     a byte of count for each word: 0 = never met, else 1 + 10 log2(count)
     a short for each word: the pairs it starts
     the pairs, in that order: second word (3 bytes), count (1 byte, as above)
@@ -36,14 +36,17 @@ def tokens(line):
 
 
 def listed(folder):
-    words = set()
+    """each word in small letters -> 1, or 3 when every list has it with a capital first ("Paris")"""
+    words = {}
     for f in sorted(Path(folder).glob('gEnum*.words')):
         if f.stem in SKIP:
             continue
         for l in open(f, encoding='latin-1'):
             if l.strip() and l[0] not in '#$' and not l.startswith('type '):
-                words.add(l.split('\t')[0].strip().lower())
-    return {w for w in words if re.fullmatch(r"[a-z]+(?:'[a-z]+)?", w)}
+                word = l.split('\t')[0].strip()
+                flag = 3 if word[:1].isupper() else 1
+                words[word.lower()] = min(flag, words.get(word.lower(), 3))
+    return {w: f for w, f in words.items() if re.fullmatch(r"[a-z]+(?:'[a-z]+)?", w)}
 
 
 def small(n):
@@ -75,7 +78,7 @@ def main():
         pairs.update(zip(t, t[1:]))
 
     lists = listed(args.lexicons)
-    vocabulary = sorted(lists | {w for w, n in words.items() if n >= args.words})
+    vocabulary = sorted(lists.keys() | {w for w, n in words.items() if n >= args.words})
     index = {w: i for i, w in enumerate(vocabulary)}
     starts = [[] for _ in vocabulary]
     for (a, b), n in pairs.items():
@@ -84,7 +87,7 @@ def main():
     strings = b''.join(w.encode('ascii') + b'\0' for w in vocabulary)
     out = struct.pack('>4s4L', b'NWCH', 1, len(vocabulary), sum(map(len, starts)), sum(words.values()))
     out += struct.pack('>L', len(strings)) + strings
-    out += bytes(1 if w in lists else 0 for w in vocabulary)
+    out += bytes(lists.get(w, 0) for w in vocabulary)
     out += bytes(small(words[w]) for w in vocabulary)
     out += struct.pack('>%dH' % len(starts), *map(len, starts))
     for s in starts:

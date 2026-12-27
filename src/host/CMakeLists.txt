@@ -257,6 +257,15 @@ add_custom_command(
             -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostWordEngines.ns ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     VERBATIM)
+# host/HostMyLetters.ns, the page of the writer's own letters and what the "?"
+# buttons say, compiled in the same way
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/HostMyLettersSource.cpp
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/HostMyLetters.ns
+            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/HostMyLettersSource.cpp -DNAME=gHostMyLettersSource
+            -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostMyLetters.ns ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+    VERBATIM)
 # host/HostQuickSheet.ns, the quick sheet and the lock screen (the T-Deck
 # Pro's, and the lock screen's notifications and its lock before a sleep on
 # every host),
@@ -282,7 +291,7 @@ add_custom_command(
 # <locale.h>, for which src/intl/Locale.h would be found on Windows)
 set(ink_reader_library "")
 if(NEWTON_INKREADER)
-    add_library(host_ink_reader STATIC HostInkReader.cpp)
+    add_library(host_ink_reader STATIC HostInkReader.cpp HostInkLetters.cpp)
     target_include_directories(host_ink_reader PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/recognition)
     target_link_libraries(host_ink_reader PUBLIC inkreader_full)
     set(ink_reader_library host_ink_reader)
@@ -312,7 +321,7 @@ endif()
 add_executable(newton newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostBreakLoop.cpp HostDebugger.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
                ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp
-               ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
+               ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostMyLettersSource.cpp HostHeapCheck.cpp
                HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
 target_link_libraries(newton PRIVATE ${ink_reader_library} newt host_debug_web host_views host_window hal_host_sound hal_timers hal_host_serial)
 if(NEWTON_HOST_WINDOW STREQUAL "remarkable")
@@ -336,7 +345,7 @@ if(ANDROID)
                 newton.cpp HostRestart.cpp HostKeyboard.cpp HostPackages.cpp HostBreakLoop.cpp HostDebugger.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDebuggerSource.cpp HostOrientation.cpp HostSettings.cpp HostFontProvider.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostSettingsSource.cpp HostDeveloper.cpp
                 ${CMAKE_CURRENT_BINARY_DIR}/HostDeveloperSource.cpp HostWordEngines.cpp
-                ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp HostHeapCheck.cpp
+                ${CMAKE_CURRENT_BINARY_DIR}/HostWordEnginesSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostMyLettersSource.cpp HostHeapCheck.cpp
                 HostQuickSheet.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostQuickSheetSource.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostCardItemsSource.cpp HostAppDefaults.cpp)
     set_target_properties(newton_android PROPERTIES OUTPUT_NAME newton)
     target_link_libraries(newton_android PRIVATE newton_android_main ${ink_reader_library} newt host_debug_web host_views host_window hal_host_sound hal_timers hal_host_serial)
@@ -1883,6 +1892,16 @@ if(NEWTON_INKREADER)
                          ENVIRONMENT "NEWTON_INKREADER=${CMAKE_BINARY_DIR}/recognition/tests/inkreader;NEWTON_TRACE_ROSETTA=1"
                          PASS_REGULAR_EXPRESSION "Ours learns \"ooo\".*Ours learns \"ooo\".*Ours learns \"to\".*learnink: done, 0 failed"
                          FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+
+    # "Use my letters to help check words": its line, its page - written in, a box emptied, the pages turned, forgotten - and what
+    # each line's "?" says (demo/myletters.ns, HostMyLetters.ns)
+    add_test(NAME host.NewtonMyLetters COMMAND newton --display 320x480 --headless 60 --erase
+             --store ${CMAKE_CURRENT_BINARY_DIR}/myletters.store
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/myletters.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(host.NewtonMyLetters PROPERTIES TIMEOUT 90 FIXTURES_REQUIRED inkreader_files
+                         ENVIRONMENT "NEWTON_INKREADER=${CMAKE_BINARY_DIR}/recognition/tests/inkreader"
+                         PASS_REGULAR_EXPRESSION "myletters: done, 0 failed"
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|evt[.]ex")
 endif()
 
 # "ton" and "to" written with the pen and read by Rosetta, the second at the first's caret (demo/write.ns)

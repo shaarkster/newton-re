@@ -127,6 +127,22 @@ WritingPassword(void)
 }
 
 
+// The word before is forgotten when it was written somewhere else: a sentence does not go on there
+static void
+ForgetWordElsewhere(TRosRecognizer* self, TWRecUnit* unit)
+{
+	static long last = 0;
+	SamplePt* sample = self->GetSamplePtAddress(self->StrokeUnitStroke((TStrokeUnit*) self->GetSub(unit, 0)), 0);
+	Point at;
+	at.h = (short) (self->StrokeSampleX(sample) >> 16);
+	at.v = (short) (self->StrokeSampleY(sample) >> 16);
+	long place = WritingPlace(at);
+	if (place != last)
+		ForgetWordBefore();
+	last = place;
+}
+
+
 // What one reader answered, and when
 struct AskedReader
 {
@@ -223,6 +239,7 @@ AskWordReaders(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* sco
 	{
 		asked[i].fAnswer.fCount = 0;
 		asked[i].fAnswer.fCut[0] = 0;
+		asked[i].fAnswer.fHeights[0] = asked[i].fAnswer.fHeights[1] = 0;
 		asked[i].fMs = 0;
 		asked[i].fState = asked[i].fReader->fAsk(points, counts, (long) strokes) ? kWordReaderWaiting : kWordReaderNothing;
 		waiting += asked[i].fState == kWordReaderWaiting;
@@ -667,6 +684,7 @@ RosRecCheckWords(char** words, UniChar* scores, ULong strokes, ULong count)
 		// DEVIATION: or the one of Rosetta's that fits the words around it
 		// best, when the writer has that on (WordChooser.h) - or of
 		// Rosetta's and our own reader's
+		ForgetWordElsewhere(self, target);
 		double start = RecogTraceMs();
 		char before[kWordReaderMaxLength];
 		snprintf(before, sizeof(before), "%s", WordBefore());
@@ -676,7 +694,7 @@ RosRecCheckWords(char** words, UniChar* scores, ULong strokes, ULong count)
 		char chosen[kWordReaderMaxLength];
 		Boolean other = ChooseWord(words, scores, (long) count, chosen, sizeof(chosen),
 								   answered ? ours : nil, answer.fChances, answered ? answer.fCount : 0,
-								   answered ? answer.fCut : nil);
+								   answered ? answer.fCut : nil, answered ? InkWordReader() : nil, answered ? answer.fHeights : nil);
 		if (RosTracing())
 			fprintf(stderr, "chooser: %.0f ms: \"%s\" %s \"%s\" after \"%s\", %.0f ms\n", RecogTraceMs(), words[0],
 					other ? "->" : "kept", chosen, before, RecogTraceMs() - start);

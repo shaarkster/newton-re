@@ -7,6 +7,7 @@
 */
 
 #include "WordChooser.h"
+#include "WordReader.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -48,7 +49,7 @@ enum { kNone = -1, kMixed = -2, kGarbled = -3 };	// in place of a word's number:
 
 static uint8_t*			gFile = nullptr;
 static const char**		gWords = nullptr;		// sorted
-static const uint8_t*	gListed;				// on the Newton's lists
+static const uint8_t*	gListed;				// on the Newton's lists: 1, or 3 when only with a capital
 static const uint8_t*	gCounts;
 static uint32_t*		gPairStarts = nullptr;
 static const uint8_t*	gPairs;
@@ -59,6 +60,7 @@ static double			gTotal;
 static long				gStart = kNone, gNumber = kNone;
 static bool				gUsing = false;
 static long				gBefore = kNone;		// the word before
+static bool				gInside = false;		// the next word is inside a sentence
 
 // A reading kept until the next word is there
 struct Kept
@@ -215,7 +217,7 @@ LoadWordChooser(const char* path)
 bool	HaveWordChooser(void)		{ return gWordCount > 0; }
 void	UseWordChooser(bool on)		{ gUsing = on; ForgetWordBefore(); }
 bool	UsingWordChooser(void)		{ return gUsing && gWordCount > 0; }
-void	ForgetWordBefore(void)		{ gBefore = gStart; gThenCount = 0; gRevised = false; }
+void	ForgetWordBefore(void)		{ gBefore = gStart; gInside = false; gThenCount = 0; gRevised = false; }
 
 const char*
 WordBefore(void)
@@ -238,6 +240,7 @@ struct Lists {};
 static bool
 Listed(const Lists*, const char* text);
 #include "package/rules.inc"
+#include "package/inside.inc"
 }
 #endif
 
@@ -505,6 +508,14 @@ Slips(const char* a, long na, const char* b, long nb, double most)
 	const char* more = na > nb ? a : b;		// the one with a letter more
 	const char* less = na > nb ? b : a;
 	long n = na > nb ? nb : na;
+	// (the odd letter costs one: those before it and those after must do with what is left, and nearly no word does)
+	long front = 0, back = 0;
+	for (double slips = 0; front < n && (slips += Other(more[front], less[front])) <= most - 1; )
+		front++;
+	for (double slips = 0; back < n - front && (slips += Other(more[n - back], less[n - 1 - back])) <= most - 1; )
+		back++;
+	if (front + back < n)
+		return 99;
 	// the rest of it, from the end: what the letters after the odd one differ by
 	double after = 0;
 	for (long i = 0; i < n; i++)
@@ -589,6 +600,15 @@ Listed(const Lists*, const char* text)
 }
 
 
+static bool
+ListedSmall(const Lists*, const char* text)
+{
+	char word[kMaxWord];
+	long key = KeyOf(text, word);
+	return key >= 0 && gListed[key] == 1;
+}
+
+
 // The reading when these rules alone settle it, or nil.  `cut`: the words the
 // strokes are, if several; `room` holds kNumberRoom
 static const char*
@@ -596,6 +616,14 @@ Settled(char** words, const unsigned short* scores, long count, bool letters,
 		const char* const* ours, const float* chances, long ourCount, const char* cut, char* room)
 {
 	Lists lists;
+	WholeWord best = {};
+	if (ourCount > 0)
+	{
+		snprintf(best.fText, sizeof(best.fText), "%s", ours[0]);
+		best.fScore = (int32_t) (fmax(fmin(chances[0], 30000), -30000) * 65536);
+		if (IsWordForDegree(&lists, words, scores, count, &best))
+			return ours[0];
+	}
 	const char* number = Number(&lists, words, scores, count, room);
 	if (number == nullptr && letters && Sure(&lists, words, scores, count))
 	{
@@ -608,10 +636,7 @@ Settled(char** words, const unsigned short* scores, long count, bool letters,
 	if (cut != nullptr && cut[0] != 0 && !Listed(&lists, words[0]))
 		return cut;
 	if (letters)
-		return nullptr;
-	WholeWord best;
-	snprintf(best.fText, sizeof(best.fText), "%s", ours[0]);
-	best.fScore = (int32_t) (fmax(fmin(chances[0], 30000), -30000) * 65536);
+		return KeepRosettas(words, scores, count, &best, -7 * 65536);
 	return IsWordAfterAll(&best, 1, scores[0]) || IsDecadeAfterAll(words[0], &best, 1)
 		|| IsIAfterAll(words[0], &best, 1) ? ours[0] : nullptr;
 }
@@ -631,18 +656,34 @@ InkChance(void*, const char* text, bool* listed)
 }
 
 
+static double
+InkDistance(void* reader, const char* text, double most)
+{
+	return ((const SWordReader*) reader)->fUnlike(text, most);
+}
+
+
+static long
+InkLike(void* reader, const InkGuess* near, long count, InkGuess* out, long room)
+{
+	return ((const SWordReader*) reader)->fLike(near, count, out, room);
+}
+
+
 // Rosetta's readings and the ink reader's weighed by what was learnt from other
 // people's writing, `out` being one more guess; it is changed when another is better
 static void
 WeighAll(char** words, const unsigned short* scores, long count, const char* const* ours, const float* chances, long ourCount,
-		 char* out, size_t room)
+		 const SWordReader* reader, char* out, size_t room)
 {
 	InkGuess rosettas[kMaxGuesses], readers[kMaxGuesses];
 	for (long i = 0; i < count; i++)
 		rosettas[i] = { words[i], (double) scores[i] };
 	for (long i = 0; i < ourCount; i++)
 		readers[i] = { ours[i], (double) chances[i] };
-	const char* best = ChooseInkGuess(rosettas, count, readers, ourCount, out, InkChance, nullptr);
+	const char* best = ChooseInkGuess(rosettas, count, readers, ourCount, out, InkChance, (void*) reader,
+									  reader != nullptr && reader->fUnlike != nullptr ? InkDistance : nullptr,
+									  reader != nullptr && reader->fLike != nullptr ? InkLike : nullptr);
 	if (best != nullptr && best != out)
 		snprintf(out, room, "%s", best);
 }
@@ -683,7 +724,8 @@ SpellAs(const char* guess, const char* word, char* out, size_t room)
 
 bool
 ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
-		   const char* const* ours, const float* chances, long ourCount, const char* cut)
+		   const char* const* ours, const float* chances, long ourCount, const char* cut,
+		   const SWordReader* reader, const long* heights)
 {
 	out[0] = 0;
 	gRevised = false;
@@ -704,6 +746,8 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 						? InkRules::Settled(words, scores, count, letters, ours, chances, ourCount, cut, number) : nullptr;
 #else
 	(void) cut;
+	(void) reader;
+	(void) heights;
 #endif
 	if (!letters)
 		ourCount = 0;
@@ -767,8 +811,11 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 				continue;
 			bool small = n < 4;
 			uint32_t to = gLengthStarts[small ? n + 1 : n + 2];
-			for (uint32_t w = gLengthStarts[small ? n : n - 1]; w < to; w++)
+			long length = small ? n : n - 1;
+			for (uint32_t w = gLengthStarts[length]; w < to; w++)
 			{
+				while (w >= gLengthStarts[length + 1])
+					length++;
 				long candidate = (long) gByLength[w];
 				const char* word = gWords[candidate];
 				if (small)
@@ -780,7 +827,7 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 					if (!alike)
 						continue;
 				}
-				double slips = Slips(spelt, n, word, (long) strlen(word), small ? 1 : kMostSlips);
+				double slips = Slips(spelt, n, word, length, small ? 1 : kMostSlips);
 				if (slips > kMostSlips)
 					continue;
 				bool said = false;
@@ -854,7 +901,17 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		snprintf(out, room, "%s", settled);
 	const bool weighed = settled == nullptr && ours != nullptr && readings > 0 && scores[0] < kInkScore;
 	if (weighed)
-		WeighAll(words, scores, count, ours, chances, readings, out, room);
+		WeighAll(words, scores, count, ours, chances, readings, reader, out, room);
+	if (gInside && ours != nullptr && heights != nullptr)
+	{
+		InkRules::Lists lists;
+		char spelt[kMaxWord];
+		const char* small = InkRules::SmallInside(&lists, out, [&](long i) { return ours[i]; }, readings,
+												  {(int32_t) heights[0], (int32_t) heights[1]}, spelt);
+		if (small != out)
+			snprintf(out, room, "%s", small);
+	}
+	gInside = (scores[0] < kInkScore || strcmp(out, words[0]) != 0) && !InkRules::EndsSentence(out);	// (ink says nothing)
 	if (settled != nullptr || weighed)
 	{
 		char word[kMaxWord];

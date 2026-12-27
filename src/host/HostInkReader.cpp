@@ -12,7 +12,9 @@
 #include <system_error>
 
 #include "HostInkReader.h"
+#include "HostInkLetters.h"
 #include "InkReader.h"
+#include "full/InkChooser.h"
 #include "small/SmallReader.h"		// (WholePoint and WholeWord)
 
 #include <math.h>
@@ -46,6 +48,8 @@ static InkJob					gJob;					// the next word, under gLock
 static unsigned long			gQuestion = 0;			// the last one asked; its answer, once gAnswered
 static bool						gAnswered = false;
 static WordReaderAnswer			gAnswer;
+static float*					gChances = nullptr;		// ... and how likely each letter was (InkLetterChances)
+static long						gFrames, gColumns;
 static bool						gStarted = false;
 static bool						gOn = false;
 static InkReaderModel*			gModel = nullptr;
@@ -241,6 +245,7 @@ Learn(std::unique_lock<std::mutex>& hold, long* unsaved)
 // reader's package does it, which is in whole numbers: 65536 is 1
 #include "package/rules.inc"
 #include "package/cut.inc"
+#include "package/inside.inc"
 
 static void
 CutWords(const InkJob& job, char* out)
@@ -304,17 +309,29 @@ Reader(void)
 			gJob.fPoints = nullptr;
 		}
 		InkReaderWord out[kWordReaderMaxWords];
-		long n = ReadInk(gModel, gWords, job.fPoints, job.fCounts, job.fStrokes, out, kWordReaderMaxWords);
+		long frames = 0, columns = 0;
+		float* chances = InkLetterChances(gModel, job.fPoints, job.fCounts, job.fStrokes, &frames, &columns);
+		long n = chances != nullptr ? ReadInkChances(gModel, gWords, chances, frames, columns, out, kWordReaderMaxWords) : 0;
 		char cut[kWordReaderMaxLength] = "";
 		if (n > 0 && out[0].fScore < kCutUnder / 65536.)
 			CutWords(job, cut);
+		const Heights heights = MeasureHeights(job.fPoints, job.fCounts, job.fStrokes, 8);
 		free(job.fPoints);
 		free(job.fCounts);
 		std::lock_guard<std::mutex> hold(gLock);
 		if (job.fQuestion != gQuestion)			// (asked anew since)
+		{
+			free(chances);
 			continue;
+		}
+		free(gChances);
+		gChances = chances;
+		gFrames = frames;
+		gColumns = columns;
 		gAnswer.fCount = 0;
 		strcpy(gAnswer.fCut, cut);
+		gAnswer.fHeights[0] = heights.fFirst;
+		gAnswer.fHeights[1] = heights.fRest;
 		for (long i = 0; i < n; i++)
 		{
 			if (strlen(out[i].fText) >= (size_t) kWordReaderMaxLength)
@@ -375,6 +392,7 @@ InkUse(bool on)
 static bool
 InkAsk(const WordReaderPoint* points, const long* counts, long strokes)
 {
+	HostInkLettersWord(points, counts, strokes);
 	std::lock_guard<std::mutex> hold(gLock);
 	gAnswered = false;
 	gQuestion++;
@@ -538,7 +556,29 @@ InkAnswer(WordReaderAnswer* answer)
 }
 
 
-static const SWordReader kInkReader = { "Ours", "Ink Reader", InkUse, InkAsk, InkAnswer, nullptr, true, InkKeep, InkKept, InkLearn };
+static long
+InkLike(const InkGuess* near, long count, InkGuess* out, long room)
+{
+	static InkReaderWord found[kWordReaderMaxWords];		// (their texts, for the one who asks)
+	InkReaderHint hints[2 * kWordReaderMaxWords + 10];
+	const long most = (long) (sizeof(hints) / sizeof(hints[0]));
+	if (count > most)
+		count = most;
+	for (long i = 0; i < count; i++)
+		hints[i] = { near[i].fText, (float) near[i].fScore };
+	std::lock_guard<std::mutex> hold(gLock);
+	if (!gAnswered || gChances == nullptr)
+		return 0;
+	const long n = WordsLikeInk(gModel, gWords, gChances, gFrames, gColumns, hints, count, found,
+								room < kWordReaderMaxWords ? room : kWordReaderMaxWords);
+	for (long i = 0; i < n; i++)
+		out[i] = { found[i].fText, found[i].fScore };
+	return n;
+}
+
+
+static const SWordReader kInkReader = { "Ours", "Ink Reader", InkUse, InkAsk, InkAnswer, nullptr, true,
+										InkKeep, InkKept, InkLearn, HostInkLettersUnlike, InkLike };
 
 
 const SWordReader*

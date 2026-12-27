@@ -1,0 +1,207 @@
+// The writer's own letters (host/HostMyLetters.ns, host/HostInkLetters.h, "Use my
+// letters to help check words"): ctest host.NewtonMyLetters.
+//
+//   NEWTON_INKREADER=<folder> NEWTON_TRACE_ROSETTA=1 \
+//       build/host/host/newton --display 320x480 --headless 90 --store <fresh file> --script src/host/demo/myletters.ns
+//
+// The line is grey until "Rosetta + Ink" reads the words; ticked with no letters
+// written it opens the page, and closed with none it is off again.  Then letters are
+// written with the pen, one emptied by its X and one dotted with a tap; the pages are
+// turned, all is still there when the page opens again, and a word is written with the
+// letters in use.  Each "?" says something, on the screen.  At last all are forgotten.
+// Needs the ink reader's files: recognition.InkReader makes small ones.
+//
+// Prints "myletters: <step>: ok" or "FAILED", and "myletters: done, N failed".
+
+HostInclude("common.ns");			// tapAt, waitFor, walkSetup
+HostInclude("walkhelpers.ns");		// findView
+HostInclude("apphelpers.ns");		// tapCentre, tapPrefsItem
+HostInclude("penhelpers.ns");		// penStroke, penOval, penWriteWord
+
+mlFailures := 0;
+mlHost := nil;
+
+mlCheck := func(what, ok)
+  begin
+    if not ok then mlFailures := mlFailures + 1;
+    Print("myletters: " & what & (if ok then ": ok" else ": FAILED"));
+  end;
+
+mlFind := func(slot) call findView with (GetRoot(), func(v) v.(slot) and v.viewCObject);
+
+mlInScreen := func(v) begin
+  local b := v:GlobalBox();
+  local r := GetRoot():LocalBox();
+  b.left >= 0 and b.top >= 0 and b.right <= r.right and b.bottom <= r.bottom;
+end;
+
+mlPrefsIcon := func() if GetRoot().extrasDrawer.viewCObject then
+  call findView with (GetRoot().extrasDrawer, func(v) v.target and v.target.fentry
+    and v.target.fentry.app = 'preferenceRoll);
+
+mlPanel := func(done) begin
+  GetRoot().extrasDrawer:Open();
+  call waitFor with ("myletters: the Prefs icon", func() call mlPrefsIcon with (), func() begin
+    call tapCentre with (call mlPrefsIcon with ());
+    call waitFor with ("myletters: Prefs", func() GetRoot().preferenceRoll.viewCObject, func() begin
+      call tapPrefsItem with (GetGlobalVar('|HostDeveloper:host|).readersPanel.overview);
+      call waitFor with ("myletters: the panel", func() call mlFind with ('lettersSwitch), done, 30);
+    end, 30);
+  end, 30);
+end;
+
+// a box of the page on the screen: the n-th letter's, its first or second
+mlBox := func(n, copy) begin
+  local grid := mlHost.slip.grid;
+  local g := grid:GlobalBox();
+  OffsetRect(grid:BoxAt(2 * n + copy), g.left, g.top);
+end;
+
+mlOval := func(n, copy) begin
+  local b := call mlBox with (n, copy);
+  call penStroke with (call penOval with ((b.left + b.right) div 2 - 2, (b.top + b.bottom) div 2, 9, 9));
+  IdleStrokes();
+end;
+
+mlInk := func(letter, copy) Length(HostLetterInk(letter, copy, SetBounds(0, 0, 40, 40)));
+
+// every "?" of the panel tapped, one after another
+mlHelp := func(keys, i, done)
+  if i = Length(keys) then call done with ()
+  else begin
+    call tapCentre with (call findView with (GetRoot(), func(v) v.viewCObject and v.viewDrawScript and v.viewClass = 74 and v.helpKey = keys[i]));
+    call waitFor with ("myletters: what is " & SPrintObject(keys[i]), func() mlHost.helpSlip and mlHost.helpSlip.viewCObject, func() begin
+      local slip := mlHost.helpSlip;
+      local last := nil;
+      foreach v in slip:ChildViewFrames() do if v.viewFont = 9216 then last := v;
+      call mlCheck with ("\"" & mlHost.kHelp.(keys[i])[0] & "\" on the screen", call mlInScreen with (slip)
+        and slip.helpKey = keys[i] and last:GlobalBox().bottom <= slip:GlobalBox().bottom);
+      if keys[i] = 'letters then ScreenSnapshot("build/myletters-help.pgm");
+      slip:Close();
+      call mlHelp with (keys, i + 1, done);
+    end, 10);
+  end;
+
+// every screen from the smallest up has a page for all 62, inside it
+mlLayouts := func() begin
+  for w := 224 to 1584 by 40 do for h := 224 to 1684 by 73 do begin
+    local plan := mlHost:Layout(w, h);
+    local all := "";
+    local rows := 0;
+    if plan then foreach set in plan.pages do begin
+      all := all & set;
+      rows := Max(rows, (StrLen(set) + plan.across - 1) div plan.across);
+    end;
+    if not StrEqual(all, mlHost:All()) or plan.box < 40 or plan.across * plan.spacing + 2 > w
+      or plan.top + plan.tabs + rows * plan.down + 46 > h then return NumberStr(w) & "x" & NumberStr(h);
+  end;
+  nil;
+end;
+
+mlWrite := func(done) begin
+  local slip := mlHost.slip;
+  local plan := slip.plan;
+  call mlCheck with ("the page on the screen", call mlInScreen with (slip));
+  // (whatever the page's size, its first is an a)
+  call mlOval with (0, 0);
+  call waitFor with ("myletters: an a", func() call mlInk with ($a, 0) = 1, func() begin
+    call mlCheck with ("one written", HostLettersWritten("abc") = 1 and mlHost:Written() = 1);
+    call mlOval with (0, 1);
+    call mlOval with (1, 0);
+    call waitFor with ("myletters: a b", func() call mlInk with ($b, 0) = 1, func() begin
+      call mlCheck with ("both of a, and one b", call mlInk with ($a, 1) = 1 and call mlInk with ($b, 1) = 0 and mlHost:Written() = 2);
+      // a tap in the middle is a dot, a tap on the X empties the box
+      local b := call mlBox with (1, 0);
+      call tapAt with ((b.left + b.right) div 2, b.top + 20);
+      call waitFor with ("myletters: a dot", func() call mlInk with ($b, 0) = 2, func() begin
+        call mlCheck with ("a tap dots", call mlInk with ($b, 0) = 2);
+        ScreenSnapshot("build/myletters-page.pgm");
+        call tapAt with (b.right - 5, b.top + 5);
+        call waitFor with ("myletters: the X", func() call mlInk with ($b, 0) = 0, func() begin
+          call mlCheck with ("the X empties one box", call mlInk with ($b, 0) = 0 and call mlInk with ($a, 0) = 1 and mlHost:Written() = 1);
+          // a stroke outside every box is nobody's
+          local g := slip.grid:GlobalBox();
+          call penStroke with ([b.left + 1, b.top - 6, b.left + 4, b.top - 5, b.left + 9, b.top - 6]);
+          IdleStrokes();
+          call mlOval with (2, 1);
+          call waitFor with ("myletters: a c", func() call mlInk with ($c, 1) = 1, func() begin
+            call mlCheck with ("a and c", mlHost:Written() = 2 and HostLettersWritten("bdefghijklmnopqrstuvwxyz") = 0);
+            if Length(plan.pages) > 1 then begin
+              slip.nextButton:buttonClickScript();
+              call mlCheck with ("the next page", slip.page = 1 and slip.previousButton.live);
+              slip.previousButton:buttonClickScript();
+              if plan.tabs > 0 then begin
+                local r := OffsetRect(slip.grid:TabAt(Length(plan.pages) - 1), g.left, g.top);
+                call tapAt with ((r.left + r.right) div 2, (r.top + r.bottom) div 2);
+                call mlCheck with ("the last tab", slip.page = Length(plan.pages) - 1 and not slip.nextButton.live);
+                r := OffsetRect(slip.grid:TabAt(0), g.left, g.top);
+                call tapAt with ((r.left + r.right) div 2, (r.top + r.bottom) div 2);
+              end;
+            end;
+            slip:Close();
+            call waitFor with ("myletters: the page closed", func() not mlHost.slip, done, 10);
+          end, 10);
+        end, 10);
+      end, 10);
+    end, 10);
+  end, 10);
+end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin		// "Daniel" in ADB key codes
+  mlHost := GetGlobalVar('|HostLetters:host|);
+  local wrong := call mlLayouts with ();
+  call mlCheck with ("a page for every screen" & (if wrong then ", not for " & wrong else ""), not wrong);
+  call mlPanel with (func() begin
+    local box := call mlFind with ('lettersSwitch);
+    local button := call mlFind with ('lettersButton);
+    local picker := call mlFind with ('wordsByPicker);
+    local count := call mlFind with ('lettersCount);
+    local note := call mlFind with ('lettersNote);
+    local panel := box:Parent():GlobalBox();
+    call mlCheck with ("the lines in the panel, and that on the screen", button:GlobalBox().bottom <= panel.bottom and call mlInScreen with (box:Parent()));
+    call mlCheck with ("off at first, none written", not box.viewValue and StrEqual(count.text, "None written yet"));
+    call mlCheck with ("grey without Rosetta + Ink", box.grey and StrPos(note.text, "needs", 0));
+    call tapCentre with (box);
+    call mlCheck with ("a tap on it does nothing", not box.viewValue and not mlHost.slip);
+    ScreenSnapshot("build/myletters-grey.pgm");
+    picker:pickActionScript(1);
+    call mlCheck with ("not grey with it", not box.grey and StrEqual(note.text, "(experimental)"));
+    call mlHelp with (['who, 'compare, 'before, 'rescue, 'learn, 'forget, 'letters, 'mine], 0, func() begin
+      box:ToggleCheck();
+      call mlCheck with ("ticked, the page opens", mlHost.slip and userConfiguration.hostUseLetters);
+      mlHost.slip:Close();
+      call waitFor with ("myletters: closed with none", func() not mlHost.slip, func() begin
+        call mlCheck with ("closed with none, off again", not box.viewValue and not userConfiguration.hostUseLetters);
+        box:ToggleCheck();
+        call waitFor with ("myletters: the page", func() mlHost.slip and mlHost.slip.viewCObject, func()
+          call mlWrite with (func() begin
+            call mlCheck with ("still on, and counted", box.viewValue and userConfiguration.hostUseLetters and StrEqual(count.text, "2 of 62 written"));
+            ScreenSnapshot("build/myletters-panel.pgm");
+            box:ToggleCheck();
+            call mlCheck with ("off, the letters stay", not userConfiguration.hostUseLetters and mlHost:Written() = 2);
+            box:ToggleCheck();
+            call mlCheck with ("on again, no page", userConfiguration.hostUseLetters and not mlHost.slip);
+            GetRoot().preferenceRoll:Close();
+            call waitFor with ("myletters: Prefs closed", func() not GetRoot().preferenceRoll.viewCObject, func() begin
+              GetRoot().extrasDrawer:Close();
+              local was := Length(correctInfo.info);
+              call penWriteWord with ("to", 60, 160);
+              IdleStrokes();
+              call waitFor with ("myletters: a word", func() Length(correctInfo.info) > was, func() begin
+                call mlCheck with ("a word read with them", Length(correctInfo.info) > was);
+                button := nil;
+                mlHost:Open();
+                call mlCheck with ("what was written is there again", call mlInk with ($a, 0) = 1 and call mlInk with ($a, 1) = 1 and call mlInk with ($c, 1) = 1);
+                ScreenSnapshot("build/myletters-again.pgm");
+                mlHost:Forget();
+                call mlCheck with ("all forgotten, and off", mlHost:Written() = 0 and not userConfiguration.hostUseLetters and call mlInk with ($a, 0) = 0);
+                mlHost.slip:Close();
+                Print("myletters: done, " & NumberStr(mlFailures) & " failed");
+                HostQuit();
+              end, 30);
+            end, 30);
+          end), 10);
+      end, 10);
+    end);
+  end);
+end);

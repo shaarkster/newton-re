@@ -9,6 +9,7 @@
 //   test_WordChooser english-words.bin guesses.txt then	the same, each word put
 //       right by the next one ("Second thoughts"); an empty line starts afresh
 #include "WordChooser.h"
+#include "WordReader.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,7 +31,8 @@ struct Guess { const char* fWord; unsigned short fScore; };
 struct Ours { const char* fWord; float fChance; };
 
 static std::string
-Choose(std::initializer_list<Guess> guesses, std::initializer_list<Ours> others = {}, const char* cut = nullptr)
+Choose(std::initializer_list<Guess> guesses, std::initializer_list<Ours> others = {}, const char* cut = nullptr, double (*unlike)(const char*, double) = nullptr,
+	   const long* heights = nullptr)
 {
 	const char* ours[16];
 	float chances[16];
@@ -49,7 +51,9 @@ Choose(std::initializer_list<Guess> guesses, std::initializer_list<Ours> others 
 		scores[n++] = g.fScore;
 	}
 	char out[72];
-	bool other = ChooseWord(words, scores, n, out, sizeof(out), m > 0 ? ours : nullptr, chances, m, cut);
+	SWordReader reader = {};
+	reader.fUnlike = unlike;
+	bool other = ChooseWord(words, scores, n, out, sizeof(out), m > 0 ? ours : nullptr, chances, m, cut, &reader, heights);
 	EXPECT(n == 0 || !HaveWordChooser() || other == (strcmp(out, words[0]) != 0));
 	return out;
 }
@@ -195,10 +199,32 @@ main(int argc, char** argv)
 	EXPECT(Choose({{"zoos", 296}, {"zoeos", 318}}, {{"2010s.", -1.2f}}) == "2010s.");
 	EXPECT(Choose({{"1", 0}}, {{"I", 4.4f}}) == "I");
 	EXPECT(Choose({{"#00.", 464}}, {{"too.", -2.7f}}) == "too.");
+	// "go" for a digit and a degree sign: when the reader is sure and Rosetta has it near
+	EXPECT(Choose({{"9\xa1", 0}, {"go", 31}, {"90", 76}}, {{"go", 3.2f}, {"so", 1}}) == "go");
+	EXPECT(Choose({{"9\xa1", 0}, {"go", 31}}, {{"go", 1.9f}}) == "9\xa1");
+	EXPECT(Choose({{"9\xa1", 0}, {"go", 131}}, {{"go", 3.2f}}) == "9\xa1");
+	EXPECT(Choose({{"9\xa1", 0}, {"gq", 31}}, {{"gq", 3.2f}}) == "9\xa1");
+	EXPECT(Choose({{"90\xa1", 0}, {"go", 31}}, {{"go", 3.2f}}) == "90\xa1");
 	EXPECT(Choose({{"Megas", 273}}, {{"these,", -4.6f}}, "the gas") == "the gas");
 	EXPECT(strcmp(WordBefore(), "") == 0);
 	EXPECT(Choose({{"sun", 0}}, {{"son", -5}}, "so on") == "sun");
 	EXPECT(Choose({{"????", 990}}, {{"son", 5}}, "so on") == "????");
+	// an acronym Rosetta is sure of, when the reader reads nothing well
+	EXPECT(Choose({{"AW0L", 0}, {"AWOL", 15}, {"Awol", 120}}, {{"two", -7.1f}}) == "AWOL");
+	EXPECT(Choose({{"suppoosed", 0}}, {{"supposed", -6.1f}}) == "supposed");
+	// capitals inside a sentence: by the first letter's height beside the others', or as the reader has it; no names
+	const long none[] = {0, 0}, low[] = {60, 100}, high[] = {100, 100};
+	const auto after = [&](const char* before, const char* rosettas, const char* ours, const long* heights) {
+		ForgetWordBefore();
+		Choose({{before, 0}});
+		return Choose({{rosettas, 0}}, {{ours, 3}}, nullptr, nullptr, heights); };
+	EXPECT(after("The", "Sun", "sun", none) == "sun" && after("The", "Sun", "Sun", low) == "sun" && after("The", "Climb", "Climb", low) == "climb");
+	EXPECT(after("The", "Climb", "climb", high) == "Climb" && after("The", "Sun", "Sun", none) == "Sun");
+	EXPECT(after("go.", "Sun", "sun", none) == "Sun" && after("\"go.\"", "Sun", "sun", none) == "Sun" && after("????", "Sun", "sun", nullptr) == "Sun");
+	EXPECT(after("in", "Paris", "paris", none) == "Paris" && after("the", "NASA", "nasa", none) == "NASA");
+	ForgetWordBefore();
+	EXPECT(Choose({{"Sun", 0}}, {{"sun", 3}}, nullptr, nullptr, none) == "Sun");		// (a sentence's first, or another paragraph's)
+	ForgetWordBefore();
 #endif
 	// a word it is sure of, over a repair it does not have; the repair when it is unsure
 	for (float best : {4.39f, -6.f})
@@ -215,6 +241,15 @@ main(int argc, char** argv)
 	EXPECT(Choose({{"cmnersah\x9ds", 91}}, {{"conversations", -0.8f}, {"conversations,", -5.1f}}) == "conversations");
 	EXPECT(Choose({{"cmnersah\x9ds", 91}}) == "cmnersah\x9ds");
 	// a number or a mark Rosetta is sure of stands, when the other reader is not sure
+	// close guesses told apart by the writer's own letters; not a number, nor one that cannot be drawn
+	const auto sun = [](const char* s, double) { return strcmp(s, "sun") == 0 ? 0.1 : 0.5; };
+	const auto son = [](const char* s, double) { return strcmp(s, "son") == 0 ? 0.1 : 0.5; };
+	EXPECT(Choose({{"son", 100}, {"sun", 110}}, {{"son", -0.8f}, {"sun", -0.8f}}, nullptr, sun) == (kInk ? "sun" : "son"));
+	EXPECT(Choose({{"son", 100}, {"sun", 110}}, {{"son", -0.8f}, {"sun", -0.8f}}, nullptr, son) == "son");
+	EXPECT(Choose({{"son", 100}, {"sun", 110}}, {{"son", -0.8f}, {"sun", -0.8f}}, nullptr, [](const char*, double) { return -1.; })
+		== Choose({{"son", 100}, {"sun", 110}}, {{"son", -0.8f}, {"sun", -0.8f}}));
+	EXPECT(Choose({{"son", 100}, {"sun", 110}}, {}, nullptr, son) == Choose({{"son", 100}, {"sun", 110}}));
+	ForgetWordBefore();
 	EXPECT(Choose({{"2,", 34}, {"I,", 300}}, {{"I,", -0.4f}, {"Q,", -1.3f}}) == "2,");
 	EXPECT(Choose({{"?", 0}}, {{"I", -0.7f}, {"?", -1}}) == "?");
 	EXPECT(Choose({{"????", 990}}, {{"the", 4}}) == "????");

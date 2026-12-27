@@ -13,8 +13,7 @@ is in its own repository.  There are also a short introduction, [About the ink
 reader](ink-reader-about.md), and a [user guide](ink-reader-user-guide.md); what each
 setting does is in `docs/host-settings.md` too, "The handwriting settings".
 
-Where the reader's files are in place, Prefs has more settings, at the end of the
-Developer page or, on a small screen, on a page of their own, "Handwriting Readers".
+Where the reader's files are in place, Prefs has a page more, "Handwriting Readers".
 Among them are:
 
 - "Words read by": **Rosetta**; **Rosetta + Ink**, the word chosen from both
@@ -43,6 +42,7 @@ plugged into the same one.
 | The hand-over | `recognition/RosRecognizer.cpp`, `AskWordReaders` | shows the word to the reader and waits |
 | The choice | `recognition/WordChooser.cpp` | "Rosetta + Ink": which reading is written |
 | The settings | `host/HostWordEngines.ns` | the lines in Prefs, and what is kept |
+| The writer's letters | `host/HostMyLetters.ns`, `host/HostInkLetters.cpp` | the page they are written on, what each "?" says; the letters kept, and compared with a word |
 
 A word goes through them so:
 
@@ -63,12 +63,12 @@ again two words it took for one ("Both readers together", below).  To do
 without Rosetta the ink reader needs its own way of grouping strokes, which is NOT
 YET written.
 
-**The settings' page.**  The lines are put at the end of the Developer page
-(`AddToDeveloper`).  Where that page would then be taller than the application area,
-either way up, Prefs could not open it, so they are registered as a page of their
-own, "Handwriting Readers" (`|HostReaders:host|`); `readersPanel` of
-`|HostDeveloper:host|` is the page they are on.  ctest `host.NewtonHostPages`
-opens it at 240x320.
+**The settings' page**, "Handwriting Readers" (`|HostReaders:host|`; `readersPanel` of
+`|HostDeveloper:host|`), is registered by `AddReadersPage`.  Prefs cannot open a page
+taller than the application area, either way up: this one is 234 high, and has little room left
+on a 240x320 screen, where ctest `host.NewtonHostPages` opens it.  The "?" at the end of
+each line opens a slip that says what it does (`kHelp` in `HostMyLetters.ns`): a new
+line needs one.
 
 ## Building newton with it
 
@@ -189,6 +189,17 @@ for newton):
 - A first guess without a letter in it (a number, a mark) becomes the ink reader's
   best at once when the ink reader is sure of a word: two letters and a chance of e^4.25, or three and e^-4 when
   Rosetta hardly believes its own ("#00." at 464 was "too.").  A lone digit is "I" at e^4.3.
+- Rosetta's word stands, listed or not, when it is as good as sure of it and the ink reader reads nothing
+  well (under e^-7; the package, with its smaller network, has e^-4): "AWOL" had become "two".  Of 2,844 words 2 were
+  mended, none spoiled.
+
+Last, **a capital inside a sentence** becomes small (`package/inside.inc`, shared too), when the first letter is
+no taller than a small one beside the others, or the ink reader has it small, and the word is on the
+lists with a small letter.  So "Paris" and "NASA" stay; "Mark" may not.  `english-words.bin` marks the
+words listed only with a capital.  Of 1,080 words the owner wrote 21 were mended and 3 right capitals spoiled; of 1,764
+by 30 people, taken as if inside a sentence, 185 of 417 wrong ones were mended, none spoiled.  A sentence
+ends at its mark, or when words are written on another page or field (`WritingPlace`): the word
+before is forgotten there.
 
 When none of these rules settles it, the **trained chooser** has the last word
 (`full/InkChooser.h` in the reader's repository, `WeighAll` here).  It weighs 26 facts about
@@ -265,8 +276,8 @@ Rosetta is not asked, so neither is the ink reader.
 
 ## Learning a hand
 
-An experiment, off until "Learn my handwriting (experimental)" is ticked in the
-Developer panel (`hostLearnInk` of the user configuration).  The reader then
+An experiment, off until "Learn my handwriting (experimental)" is ticked in
+Prefs (`hostLearnInk` of the user configuration).  The reader then
 learns from each word that was left as it was read, or put right:
 
 - When a word is read its ink is kept (the last 64 words'), under the time its
@@ -307,6 +318,42 @@ network that had never seen that hand; the settings were chosen on the first
 newton's own code (`readink --learn 10`) read all 781 as the experiment it was made
 from did.  It led for good after some 115 words.  A network already tuned on the writer gained nothing.  Not
 known: how other writers fare, and what weeks of learning do.
+
+## The writer's own letters
+
+An experiment, off until "Use my letters to help check words" is ticked
+(`hostUseLetters`).  The writer writes a-z, A-Z and 0-9 on the page My Letters, each twice.
+With "Rosetta + Ink" the chooser then has one fact more of each guess: how far the
+word's ink is from the guess drawn in those letters (`SWordReader::fUnlike`; the reader's
+`full/InkLetters.cpp`, which says how).  A guess takes the place of the best when it is that much
+more like the ink.  It is no use with one reader alone, so the line is grey then.
+
+- When the two readers' best words differ, the three listed words most like all the guesses
+  are weighed with them ("grows", read as "gross"): those within two slips of a guess, by the
+  reader's own letter chances (`SWordReader::fLike`; the reader's `WordsLikeInk`).  Only the
+  letters can make one of them win.  None beside a "?" or "!", whose ink passes for a letter.
+- Not asked: where Rosetta leaves the word as ink, has a number, or its guess stands
+  unweighed.  A guess with a character that was not written, any mark among them, is not compared.
+- The letters are in `<store>.letters` beside the internal store, 73 KB for all of
+  them, which only its owner may read; they are in no log and are sent nowhere.  They are written
+  when the pen has rested 1.5 seconds and when the page closes.  Turned off, the file stays;
+  "Forget my letters..." asks, then removes it, and so does `--erase`.  A damaged one is refused.
+- On Android a letters file from elsewhere is put into the application's shared directory as
+  `Internal.store.letters`: newton moves it in when it starts, unless it has letters already
+  (`TakeLetters`, `host/android/AndroidMain.cpp`).
+- The page takes the fewest pages, then the largest boxes (40 to 96 pixels), that the screen
+  has room for (`Layout`): one page at 1024x1364, three at 438x584, twelve at 240x320.
+- A word's guesses may take 60 ms in all; what is not compared by then is left out.
+
+Found with newton's own code on 713 words of one writer, the letters written by the same
+hand: 667 right without them, 674 with (9 mended, 2 spoilt), 680 with the listed words too
+(6 more mended, none spoilt); under 1 ms a word on a desktop, 95 of 100 words under 5 ms, and
+some eight times that on a Boox.  Most of the gain is in that writer's oldest words, so words written since must
+confirm it.  With "Suggest for the word before" on as well, its suggestions were right once and
+wrong 4 times, against 4 and 4 without the letters: too few to tell.  Letters written apart
+are little like joined writing, so it may not help such a writer.
+
+ctest `host.NewtonMyLetters` (`src/host/demo/myletters.ns`): the line, the page and each "?".
 
 ## Tools and tests
 

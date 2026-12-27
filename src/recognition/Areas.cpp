@@ -542,6 +542,24 @@ CaretInPassword(void)
 }
 
 
+// HOST ONLY: the page or field that words written at the point go to: the
+// caret's, or what lies there when the caret is in none (a new note's may be in the
+// Notepad itself).  A page for its paragraphs, which a note's first word only makes.
+long
+WritingPlace(Point pt)
+{
+	Point distance;
+	if (gRootView == nil)
+		return 0;
+	TView* view = gRootView->fCaretView;
+	if (view == nil || !(view->DerivedFrom(clParagraphView) || view->DerivedFrom(clEditView)))
+		view = gRootView->FindView(pt, vCharsAllowed | vLettersAllowed, &distance);
+	if (view != nil && view->DerivedFrom(clParagraphView))
+		view = view->fParent;
+	return view != nil ? view->fId : 0;
+}
+
+
 // ROM 0x00035484 MakeArea__FP11TControllerP5TViewUlRC6RefVar
 // The area for a view: its recognition configuration built (RecConfig.h),
 // the recognisers enabled in it, the domains that implies worked out, and

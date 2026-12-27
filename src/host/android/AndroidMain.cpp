@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <android/log.h>
@@ -127,6 +128,36 @@ ExtractAsset(android_app* app, const char* name, const std::string& to)
 	}
 	LOG("%s extracted: %ld bytes", name, (long) bytes.size());
 	return true;
+}
+
+
+// The writer's letters (host/HostInkLetters.h) put into the shared directory from
+// a computer: moved in beside the store, unless there are some already
+static void
+TakeLetters(const char* shared, const std::string& to)
+{
+	if (shared == nullptr || access(to.c_str(), F_OK) == 0)
+		return;
+	const std::string from = std::string(shared) + "/Internal.store.letters";
+	FILE* in = fopen(from.c_str(), "rb");
+	if (in == nullptr)
+		return;
+	std::vector<char> bytes(1 << 20);			// (they are never so long; what is in them HostInkLetters checks)
+	const size_t size = fread(bytes.data(), 1, bytes.size(), in);
+	bool ok = size > 0 && size < bytes.size() && ferror(in) == 0;
+	fclose(in);
+	const std::string part = to + ".part";
+	unlink(part.c_str());
+	const int fd = ok ? open(part.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600) : -1;
+	ok = fd >= 0 && write(fd, bytes.data(), size) == (ssize_t) size && fsync(fd) == 0;
+	if (fd >= 0)
+		ok = close(fd) == 0 && ok;
+	ok = ok && rename(part.c_str(), to.c_str()) == 0;
+	if (ok)
+		unlink(from.c_str());
+	else
+		unlink(part.c_str());
+	LOG("the writer's letters %s", ok ? "taken in" : "could not be taken in");
 }
 
 
@@ -235,6 +266,7 @@ android_main(android_app* app)
 		unlink((reader + "/model.bin").c_str());
 		unlink((reader + "/words.tsv").c_str());
 	}
+	TakeLetters(app->activity->externalDataPath, dir + "/Internal.store.letters");
 	HostAndroidSetActive(true);
 
 	static MachineArgs machine;

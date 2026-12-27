@@ -41,6 +41,8 @@
 #ifndef __WORDREADER_H
 #define __WORDREADER_H
 
+struct InkGuess;						// ink-reader's full/InkChooser.h
+
 struct WordReaderPoint
 {
 	float	fX, fY;			// in display pixels
@@ -59,6 +61,7 @@ struct WordReaderAnswer
 	char	fWords[kWordReaderMaxWords][kWordReaderMaxLength];	// Mac Roman
 	float	fChances[kWordReaderMaxWords];						// their natural logarithms, from a reader that has them (SWordReader::fChances)
 	char	fCut[kWordReaderMaxLength];							// the words, when the strokes read badly as one ("the gas"); else ""
+	long	fHeights[2];										// of the first stroke, and from its foot to the top of the others (ink-reader's inside.inc); 0: not known
 };
 
 enum
@@ -88,6 +91,13 @@ struct SWordReader
 	void		(*fKeep)(unsigned long key);
 	bool		(*fKept)(unsigned long key);
 	void		(*fLearn)(unsigned long key, const char* text);		// Mac Roman
+	// How far the strokes last asked about are from the text (Mac Roman) drawn in the
+	// writer's own letters, for the word chooser; under 0 when that cannot be said; any number
+	// over `most` when it is over that (nil for none)
+	double		(*fUnlike)(const char* text, double most);
+	// Listed words like the guesses `near` that fit those strokes, the best first, each guess
+	// with how many slips off it is already ==> how many (nil for none); ink-reader's InkWordsLike
+	long		(*fLike)(const InkGuess* near, long count, InkGuess* out, long room);
 };
 
 // Who reads the words: Rosetta, with or without another.  There may be two

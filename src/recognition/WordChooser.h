@@ -60,6 +60,8 @@
 
 #include <stddef.h>
 
+struct SWordReader;			// WordReader.h
+
 bool		LoadWordChooser(const char* path);		// the counts ==> whether they were read
 bool		HaveWordChooser(void);
 void		UseWordChooser(bool on);
@@ -70,9 +72,14 @@ bool		UsingWordChooser(void);					// on, and the counts are there
 // then holding it.  It is remembered as the word before the next one.
 // `ours`: the ink reader's readings with their chances, the best first; or none.
 // `cut`: the words it finds instead, "the gas", when the strokes read badly as one.
+// `reader`: whose readings they are, to be asked how far the strokes are from a text drawn in
+// the writer's own letters and for more words like the guesses (SWordReader's fUnlike and
+// fLike), weighed with the rest; or nil.  `heights`: of its strokes (WordReaderAnswer), which
+// tell a small letter from its capital inside a sentence; or nil.
 bool		ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
 					   const char* const* ours = nullptr, const float* chances = nullptr, long ourCount = 0,
-					   const char* cut = nullptr);
+					   const char* cut = nullptr, const SWordReader* reader = nullptr,
+					   const long* heights = nullptr);
 void		ForgetWordBefore(void);					// the next word starts a sentence
 const char*	WordBefore(void);						// "<s>" at a sentence's start, "" for what is no word
 

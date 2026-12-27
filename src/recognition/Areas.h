@@ -153,6 +153,7 @@ TRecArea*	MakeArea(TController* controller, TView* view, ULong flags);	// ROM 0x
 TRecArea*	MakeArea(TController* controller, TView* view, ULong flags, RefArg config);	// ROM 0x00035484 MakeArea__FP11TControllerP5TViewUlRC6RefVar
 void		SetUpArea(TRecArea* area, RefArg config);	// ROM 0x0003495c SetUpArea__FP8TRecAreaRC6RefVar - every recogniser asked to enable itself in it
 Boolean		CaretInPassword(void);							// HOST ONLY: the caret is where a password is written
+long		WritingPlace(Point pt);							// HOST ONLY: the page or field that words written at the point go to, by its view's number
 void		ConfigureArea(TRecArea* area, RefArg config);	// ROM 0x000349bc ConfigureArea__FP8TRecAreaRC6RefVar - and then to configure itself in it
 ULong		GetAreasHit(TUnit* unit, TArray* areas);	// ROM 0x00036bc8 GetAreasHit__FP5TUnitP6TArray - the controller's hit test, under an exception handler
 ULong		TryGetAreasHit(TUnit* unit, TArray* areas);	// ROM 0x00036aa4 TryGetAreasHit__FP5TUnitP6TArray - ==> whether the areas were set on the unit here

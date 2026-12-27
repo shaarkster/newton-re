@@ -9,6 +9,26 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-27: Capitals inside a sentence, and acronyms
+
+- "The Sun" is "The sun" when the ink says so, and Rosetta's "AWOL" stands when the ink reader has nothing
+  good: both rules are the ink reader's (`package/inside.inc`, `package/rules.inc`), shared with its
+  package.  `english-words.bin` marks names; the word before is forgotten on another page
+  (`docs/recognition/ink-reader.md`, "Both readers together").
+
+## 2026-12-26: The writer's own letters help choose a word
+
+- An experiment, off until "Use my letters to help check words" is ticked: a-z, A-Z and 0-9 are
+  written twice each on a page, My Letters, and "Rosetta + Ink" compares its guesses, drawn in
+  them, with the word's ink (`docs/recognition/ink-reader.md`, "The writer's own letters").
+  667 to 674 right of one writer's 713 words.  ctest `host.NewtonMyLetters`.
+- With them, the three listed words most like the guesses are weighed too when the two readers
+  differ: 674 to 680, none spoilt.  "9°" gives way to a "go" the ink reader is sure of.
+- Every line of "Handwriting Readers" has a circled "?" that says what it does.  The lines are
+  on that page at any screen size now, no longer at the end of a large screen's Developer page.
+- Found on the way: a function in a frame made inside another function finds that one's locals before its
+  frame's slots, so a loop's `page` hid the slip's; and slots are alike whatever their case (`usable`, `Usable`).
+
 ## 2026-12-26: The down arrow keeps the last words
 
 - In a note alone on the page the down arrow went a page less four lines, blank

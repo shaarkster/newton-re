@@ -1,0 +1,479 @@
+// The page of the writer's own letters, "My Letters", and the slips behind the
+// "?" of each of the handwriting readers' lines (HostWordEngines.ns, which
+// has the lines themselves).  This file is compiled into newton
+// (HostMyLettersSource.cpp, made by src/cmake/EmbedText.cmake) and evaluated at
+// boot by HostInstallWordEngines; its frame is the global HostLetters:host.
+//
+// The writer writes a-z, A-Z and 0-9, each twice, in boxes.  With "Use my
+// letters to help check words" on (userConfiguration.hostUseLetters, off
+// until it is set) the best guesses "Rosetta + Ink" has at a word are drawn in
+// them and compared with its ink (host/HostInkLetters.h, which keeps them;
+// docs/recognition/ink-reader.md, "The writer's own letters").
+//
+// A stroke belongs to the box it begins in.  A box that has any has a small X in
+// its corner, and a tap on that empties it; a tap elsewhere is the dot of an "i".
+// What is written is kept when the pen has rested a little, and when the page closes.
+{
+	kAppSymbol: '|HostLetters:host|,
+	kSets: ["abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789"],
+	kFont: 9216,							// simple 9
+	kBold: 9216 + 1048576,
+	kLeast: 40, kMost: 96,					// a box's side
+	kX: 11,									// its X's
+	kRest: 1500,							// milliseconds of the pen's before what is new is kept
+	slip: nil,								// the page, while it is open
+	helpSlip: nil,
+	switch: nil,							// the checkbox, while its panel is open
+
+	All: func() kSets[0] & kSets[1] & kSets[2],
+	Written: func() HostLettersWritten(:All()),
+
+	/*----------------------------------------------------------------------
+		The checkbox and the lines
+	----------------------------------------------------------------------*/
+
+	Use: func(on)
+	begin
+		SetUserConfig('hostUseLetters, if on then true else nil);
+		HostUseLetters(on);
+	end,
+
+	// a "?" in a circle at the right end of a line whose top is given; more than
+	// the circle answers a tap
+	HelpButton: func(top, key)
+		{viewClass: 74, viewFlags: 513, viewFormat: 0,					// visible, clickable
+		 viewBounds: {left: -27, top: top - 2, right: -3, bottom: top + 18},
+		 viewJustify: 32,												// (from the panel's right: vjParentRightH)
+		 helpKey: key,
+		 viewDrawScript: func() begin
+			:DrawShape(MakeOval(6, 3, 19, 16), {penSize: 1, fillPattern: 1});
+			:DrawShape(MakeText("?", 6, 3, 19, 14), {font: 9216 + 1048576, justification: 'center});
+		 end,
+		 viewClickScript: func(unit) begin
+			if :TrackHilite(unit) then begin
+				:Hilite(nil);
+				GetGlobalVar('|HostLetters:host|):Help(helpKey);
+			end;
+			true;
+		 end},
+
+	// the checkbox, what it needs, the button and how many are written: added to
+	// `steps`, from `top` down ==> the height they take
+	kLinesHeight: 60,
+	AddLines: func(steps, top)
+	begin
+		AddArraySlot(steps,
+			{_proto: @164,												// protoCheckbox
+			 viewBounds: {left: 4, top: top, right: -24, bottom: top + 18},
+			 viewJustify: 48,
+			 text: "Use my letters to help check words",
+			 buttonValue: true,
+			 viewValue: nil,
+			 lettersSwitch: true,
+			 grey: nil,
+			 note: nil,
+			 viewSetupFormScript: func() begin
+				viewValue := userConfiguration.hostUseLetters;
+				grey := HostWordsBy() <> 1;
+				inherited:?viewSetupFormScript();
+			 end,
+			 viewSetupDoneScript: func() begin
+				inherited:?viewSetupDoneScript();
+				GetGlobalVar('|HostLetters:host|).switch := self;
+				if grey then :ShowGrey();
+			 end,
+			 viewQuitScript: func() begin
+				GetGlobalVar('|HostLetters:host|).switch := nil;
+				inherited:?viewQuitScript();
+			 end,
+			 // (the box itself is greyed as it is drawn, as MakeReaderBox's is)
+			 ShowGrey: func() begin
+				local font := {family: 'espy, size: 9, face: 0};
+				if grey then font.color := PackRGB(0x9999, 0x9999, 0x9999);
+				foreach label in :ChildViewFrames() do SetValue(label, 'viewFont, font);
+				:Dirty();
+			 end,
+			 // who reads the words was changed
+			 ReaderNow: func() begin
+				local now := HostWordsBy() <> 1;
+				if (now <> nil) <> (grey <> nil) then begin
+					grey := now;
+					:ShowGrey();
+					foreach v in :Parent():ChildViewFrames() do if v.lettersNote then SetValue(v, 'text, v:Said());
+				end;
+			 end,
+			 viewClickScript: func(unit) if grey then true else inherited:viewClickScript(unit),
+			 viewDrawScript: func() begin
+				inherited:?viewDrawScript();
+				if grey then
+					:DrawShape(MakeRect(0, 0, 14, :LocalBox().bottom), {fillPattern: 3, penSize: 0, transferMode: 3});
+			 end,
+			 valueChanged: func() begin
+				local letters := GetGlobalVar('|HostLetters:host|);
+				letters:Use(viewValue);
+				if viewValue and letters:Written() = 0 then letters:Open();
+			 end});
+		AddArraySlot(steps,
+			{_proto: @218,												// protoStaticText
+			 viewBounds: {left: 20, top: top + 17, right: -10, bottom: top + 31},
+			 viewJustify: 48,
+			 viewFont: kFont,
+			 lettersNote: true,
+			 text: "",
+			 Said: func() if HostWordsBy() = 1 then "(experimental)" else "(experimental) - needs Rosetta + Ink",
+			 viewSetupFormScript: func() begin
+				text := :Said();
+				inherited:?viewSetupFormScript();
+			 end});
+		AddArraySlot(steps,
+			{_proto: @226,												// protoTextButton
+			 viewBounds: {left: 24, top: top + 36, right: 100, bottom: top + 52},
+			 text: "My Letters...",
+			 lettersButton: true,
+			 buttonClickScript: func() GetGlobalVar('|HostLetters:host|):Open()});
+		AddArraySlot(steps,
+			{_proto: @218,
+			 viewBounds: {left: 106, top: top + 37, right: -24, bottom: top + 51},
+			 viewJustify: 48,
+			 viewFont: kFont,
+			 lettersCount: true,
+			 text: "",
+			 Said: func() begin
+				local n := GetGlobalVar('|HostLetters:host|):Written();
+				if n = 0 then "None written yet" else NumberStr(n) & " of 62 written";
+			 end,
+			 viewSetupFormScript: func() begin
+				text := :Said();
+				inherited:?viewSetupFormScript();
+			 end});
+		AddArraySlot(steps, :HelpButton(top, 'letters));
+		AddArraySlot(steps, :HelpButton(top + 36, 'mine));
+		kLinesHeight;
+	end,
+
+	// the page has closed: off with none written, and the panel's lines put right
+	Closed: func()
+	begin
+		slip := nil;
+		HostLettersDone();
+		local none := :Written() = 0;
+		if none and userConfiguration.hostUseLetters then :Use(nil);
+		if switch then begin
+			if none and switch.viewValue then begin
+				switch.viewValue := nil;
+				switch:UpdateBitmap();
+			end;
+			foreach v in switch:Parent():ChildViewFrames() do if v.lettersCount then SetValue(v, 'text, v:Said());
+		end;
+	end,
+
+	/*----------------------------------------------------------------------
+		The page
+	----------------------------------------------------------------------*/
+
+	// The fewest pages, then the largest boxes, that such a screen has room for:
+	// {pages: [the characters of each], box, across, spacing, down, tabs, top}
+	Layout: func(width, height)
+	begin
+		local top := if width < 290 then 58 else 46;
+		local room := height - top - 46;
+		local best;
+		for box := kMost to kLeast by -1 do begin
+			local across := (width - 12) div (2 * box + 13);
+			foreach tabs in [20, 0] do begin
+				local cap := across * ((room - tabs) div (box + 17));
+				if cap > 0 then begin
+					local n := 0;
+					if cap >= 62 then n := 1
+					else foreach set in kSets do n := n + (StrLen(set) + cap - 1) div cap;
+					if (tabs > 0) = (n > 1 and n <= 6) and (not best or n < best.n) then
+						best := {n: n, cap: cap, box: box, across: across, spacing: 2 * box + 13, down: box + 17, tabs: tabs, top: top};
+				end;
+			end;
+		end;
+		if not best then return nil;
+		local pages := [];
+		if best.n = 1 then pages := [:All()]
+		else foreach set in kSets do begin
+			local parts := (StrLen(set) + best.cap - 1) div best.cap;
+			local each := (StrLen(set) + parts - 1) div parts;			// (as even as they go)
+			for at := 0 to StrLen(set) - 1 by each do
+				AddArraySlot(pages, SubStr(set, at, Min(each, StrLen(set) - at)));
+		end;
+		best.pages := pages;
+		best;
+	end,
+
+	Open: func()
+	begin
+		if slip and slip.viewCObject then return slip;
+		local screen := GetRoot():LocalBox();							// (the button bar's place as well: every row counts)
+		local most := screen.right - screen.left - 16;
+		local plan := :Layout(most, screen.bottom - screen.top - 16);
+		if not plan then begin
+			GetRoot():Notify(3, "My Letters", "The screen is too small for this page.");
+			return nil;
+		end;
+		local rows := 0;
+		foreach set in plan.pages do rows := Max(rows, (StrLen(set) + plan.across - 1) div plan.across);		// (not `page`: the slip's scripts would find it)
+		local width := Min(most, Max(300, plan.across * plan.spacing + 12));
+		local height := plan.top + plan.tabs + rows * plan.down + 46;
+		slip := BuildContext({_proto: @180,								// protoFloatNGo
+			viewBounds: RelBounds((screen.right + screen.left - width) div 2, (screen.bottom + screen.top - height) div 2, width, height),
+			viewJustify: 0,
+			declareSelf: 'base,
+			lettersPage: true,
+			plan: plan,
+			page: 0,
+			grid: nil, countLine: nil, previousButton: nil, nextButton: nil, forgetButton: nil,
+			// (its boxes were made for the screen as it was)
+			ReorientToScreen: func() :Close(),
+			viewSetupDoneScript: func() begin
+				inherited:?viewSetupDoneScript();
+				foreach v in :ChildViewFrames() do if v.role then self.(v.role) := v;
+				:Counted();
+			end,
+			viewQuitScript: func() begin
+				GetGlobalVar('|HostLetters:host|):Closed();
+				inherited:?viewQuitScript();
+			end,
+			Turn: func(new)
+				if new >= 0 and new < Length(plan.pages) and new <> page then begin
+					page := new;
+					grid.inks := nil;
+					grid:Dirty();
+					:Counted();
+				end,
+			// the line that says how many are written, and which buttons there is a use for
+			Counted: func() begin
+				local letters := GetGlobalVar('|HostLetters:host|);
+				local all := letters:Written();
+				local n := Length(plan.pages);
+				SetValue(countLine, 'text, if n = 1 then NumberStr(all) & " of 62 written"
+					else "Page " & NumberStr(page + 1) & " of " & NumberStr(n) & ": " & NumberStr(HostLettersWritten(plan.pages[page])) & " of "
+						& NumberStr(StrLen(plan.pages[page])) & (if :LocalBox().right < 290 then ", " else " written, ") & NumberStr(all) & " of 62 in all");
+				if previousButton then previousButton:Usable(page > 0);
+				if nextButton then nextButton:Usable(page < n - 1);
+				forgetButton:Usable(all > 0);
+			end,
+			AskToForget: func()
+				AsyncConfirm("Forget all the letters and numbers you wrote? It cannot be undone.",
+					[{value: true, text: "Forget", keyValue: nil}, {value: nil, text: "Cancel", keyValue: 'default}],
+					func(yes) if yes then GetGlobalVar('|HostLetters:host|):Forget()),
+			stepChildren: :PageParts(plan, width)});
+		slip:Open();
+		slip;
+	end,
+
+	PageParts: func(plan, width)
+	begin
+		local button := {_proto: @226,									// protoTextButton
+			viewJustify: 128 + 2 + 4 + 8388608,							// (from the page's foot; its text centred on one line)
+			live: true,								// there is a use for it
+			Usable: func(yes) if (yes <> nil) <> (live <> nil) then begin
+				live := yes;
+				local font := {family: 'espy, size: 9, face: 1};
+				if not live then font.color := PackRGB(0x9999, 0x9999, 0x9999);
+				SetValue(self, 'viewFont, font);
+			end,
+			buttonClickScript: func() if live then :Pressed()};
+		local parts := [
+			{_proto: @229, title: "My Letters"},						// protoTitle
+			{_proto: @218,												// protoStaticText
+			 viewBounds: {left: 8, top: 18, right: -8, bottom: plan.top - 2}, viewJustify: 48, viewFont: kFont,
+			 text: if width < 290 then "Write each one twice, the way you usually do. Each is saved as you write it."
+				else "Write each one twice, the way you usually do. Each is saved as you write it, so you can stop and go on later."},
+			:Grid(plan, width),
+			{_proto: @218, role: 'countLine,
+			 viewBounds: {left: 8, top: -42, right: -8, bottom: -28}, viewJustify: 48 + 128, viewFont: kFont, text: ""}];
+		local x := 8;
+		if Length(plan.pages) > 1 then begin
+			AddArraySlot(parts, {_proto: button, role: 'previousButton, text: "Previous",
+				viewBounds: {left: 8, top: -23, right: 62, bottom: -7}, Pressed: func() base:Turn(base.page - 1)});
+			AddArraySlot(parts, {_proto: button, role: 'nextButton, text: "Next",
+				viewBounds: {left: 68, top: -23, right: 106, bottom: -7}, Pressed: func() base:Turn(base.page + 1)});
+			x := 112;
+		end;
+		AddArraySlot(parts, {_proto: button, role: 'forgetButton,
+			text: if width < 290 then "Forget..." else "Forget my letters...",
+			viewBounds: {left: x, top: -23, right: x + (if width < 290 then 60 else 118), bottom: -7}, Pressed: func() base:AskToForget()});
+		parts;
+	end,
+
+	// the tabs and the boxes, drawn and written in by itself
+	Grid: func(plan, width)
+		{viewClass: 74, viewFlags: 1537, viewFormat: 1,					// visible, clickable, takes strokes; white
+		 viewBounds: {left: 2, top: plan.top, right: -2, bottom: -46}, viewJustify: 0xF0,
+		 role: 'grid,
+		 kX: kX, kRest: kRest, kFont: kFont, kBold: kBold,
+		 plan: plan,
+		 left: (width - 4 - plan.across * plan.spacing + 10) div 2,
+		 inks: nil,												// each box's strokes as shapes, once drawn; [] for an empty one
+		 // the box of a letter's copy, k = 2 * letter + copy, in the view
+		 BoxAt: func(k) begin
+			local i := k div 2;
+			local x := left + (i mod plan.across) * plan.spacing + (k mod 2) * (plan.box + 3);
+			local y := plan.tabs + (i div plan.across) * plan.down + 13;
+			RelBounds(x, y, plan.box, plan.box);
+		 end,
+		 Boxes: func() 2 * StrLen(plan.pages[base.page]),
+		 InkOf: func(k) begin
+			if not inks then inks := Array(:Boxes(), nil);
+			if not inks[k] then begin
+				local shapes := [];
+				foreach line in HostLetterInk(plan.pages[base.page][k div 2], k mod 2, :BoxAt(k)) do AddArraySlot(shapes, MakePolygon(line));
+				inks[k] := shapes;
+			end;
+			inks[k];
+		 end,
+		 TabAt: func(i) begin
+			local each := (:LocalBox().right - 8) div Length(plan.pages);
+			RelBounds(6 + i * each, 1, each - 4, 15);
+		 end,
+		 viewDrawScript: func() begin
+			if plan.tabs > 0 then foreach i, text in plan.pages do begin
+				local r := :TabAt(i);
+				local on := i = base.page;
+				:DrawShape(MakeRoundRect(r.left, r.top, r.right, r.bottom, 6), {penSize: 1, fillPattern: if on then 5 else 1});
+				:DrawShape(MakeText(text[0] & " - " & text[StrLen(text) - 1], r.left, r.top + 1, r.right, r.bottom - 4),
+					{font: kBold, justification: 'center, transferMode: if on then 3 else 1});		// (white on black: modeBic)
+			end;
+			local text := plan.pages[base.page];
+			for k := 0 to :Boxes() - 1 do begin
+				local r := :BoxAt(k);
+				if k mod 2 = 0 then
+					:DrawShape(MakeText(text[k div 2] & "", r.left, r.top - 14, r.left + 20, r.top - 3), {font: kBold});
+				:DrawShape(MakeRect(r.left, r.top, r.right, r.bottom), {penSize: 1});
+				local ink := :InkOf(k);
+				if Length(ink) > 0 then begin
+					:DrawShape(ink, {penSize: 2});
+					local x := r.right - kX;
+					local y := r.top + kX;
+					:DrawShape(MakeRect(x, r.top, r.right, y), {penSize: 1, fillPattern: 1});
+					:DrawShape([MakeLine(x + 3, r.top + 3, r.right - 4, y - 4), MakeLine(x + 3, y - 4, r.right - 4, r.top + 3)], {penSize: 1});
+				end;
+			end;
+		 end,
+		 Inside: func(x, y, r) x >= r.left and x < r.right and y >= r.top and y < r.bottom,
+		 viewClickScript: func(unit) begin
+			local g := :GlobalBox();
+			local x := GetPoint(0, unit) - g.left;
+			local y := GetPoint(1, unit) - g.top;
+			if plan.tabs = 0 or y >= plan.tabs then return nil;			// (a stroke's, then: viewStrokeScript)
+			foreach i, text in plan.pages do if :Inside(x, y, :TabAt(i)) then base:Turn(i);
+			true;
+		 end,
+		 // (it takes every stroke: one left to the system would be made ink of)
+		 viewStrokeScript: func(unit) begin
+			local g := :GlobalBox();
+			local x := GetPoint(0, unit) - g.left;
+			local y := GetPoint(1, unit) - g.top;
+			for k := 0 to :Boxes() - 1 do begin
+				local r := :BoxAt(k);
+				if :Inside(x, y, r) then begin
+					local letter := plan.pages[base.page][k div 2];
+					local had := Length(:InkOf(k)) > 0;
+					local s := StrokeBounds(unit);
+					local out := OffsetRect(r, g.left, g.top);
+					if had and x >= r.right - kX - 1 and y <= r.top + kX + 1 and s.right - s.left < 6 and s.bottom - s.top < 6 then begin
+						HostClearLetter(letter, k mod 2);
+						inks[k] := nil;
+						:Dirty();										// (its ink may lie outside its box)
+					end else begin
+						HostLetterStroke(unit, letter, k mod 2, out);
+						inks[k] := nil;
+						if not had then :DirtyBox(out);				// (the X)
+					end;
+					base:Counted();
+					:SetupIdle(kRest);
+					return true;
+				end;
+			end;
+			true;
+		 end,
+		 viewIdleScript: func() begin
+			HostSaveLetters();
+			nil;
+		 end},
+
+	Forget: func()
+	begin
+		HostForgetLetters();
+		:Use(nil);
+		if switch then begin
+			switch.viewValue := nil;
+			switch:UpdateBitmap();
+		end;
+		if slip and slip.viewCObject then begin
+			slip.grid.inks := nil;
+			slip.grid:Dirty();
+			slip:Counted();
+		end;
+	end,
+
+	/*----------------------------------------------------------------------
+		What the "?" says
+	----------------------------------------------------------------------*/
+
+	kHelp: {
+		who: ["Words read by", "Chooses who reads your handwriting.",
+			"Rosetta: only the Newton's own reader.",
+			"Rosetta + Ink: both read each word, and the likelier answer is written.",
+			"Ink Reader: its answer is written, and Rosetta's are kept as other guesses.",
+			"MyScript: the reader built into Boox tablets. Only on a Boox."],
+		compare: ["Compare the readers", "For testing. Every reader reads every word, and the answers are logged.",
+			"Words may take longer to appear, so leave it off for everyday writing. It turns itself off when Newton is next started."],
+		before: ["Suggest for the word before",
+			"The next word can make the one before it doubtful: \"gavel us\" may be \"gave us\". A dotted line then appears under that word.",
+			"Double-tap the word to see the suggestion. Nothing changes unless you pick it.", "This is an experiment."],
+		rescue: ["Read words left as ink", "When Rosetta cannot read a word, it leaves it as you drew it. The Ink Reader then tries it too.",
+			"With Rosetta + Ink, it writes only words of four letters or more that it is fairly sure of, so drawings should stay drawings.",
+			"This is an experiment."],
+		learn: ["Learn my handwriting",
+			"The Ink Reader learns as you write: from words you leave as they were read, and from words you correct. So correct wrong words when you can.",
+			"It keeps what it learned, not your words or your ink. If you turn this off, that is saved for next time.", "This is an experiment."],
+		forget: ["Forget my handwriting", "Erases everything the Ink Reader learned from \"Learn my handwriting\". It cannot be undone.",
+			"The letters and numbers in My Letters are not erased."],
+		letters: ["Use my letters",
+			"You write each letter and number twice, in My Letters. After that, the best guesses for a word, such as \"son\" and \"sun\", are drawn in your letters and compared with what you wrote.",
+			"It may not help with joined-up writing. Your letters stay on this device.", "It needs Rosetta + Ink. This is an experiment."],
+		mine: ["My Letters", "Opens the page where you write each letter and number twice.",
+			"You can stop and go on later, write any one of them again, or erase them all. They are saved even while \"Use my letters\" is off."],
+	},
+
+	Help: func(key)
+	begin
+		if helpSlip and helpSlip.viewCObject then helpSlip:Close();
+		local app := GetAppParams();
+		local width := Min(230, app.appAreaWidth - 16);
+		local said := kHelp.(key);
+		local parts := [{_proto: @229, title: said[0]}];				// protoTitle
+		local y := 22;
+		for i := 1 to Length(said) - 1 do begin
+			local b := TextBounds(said[i], kFont, SetBounds(0, 0, width - 20, 0));
+			AddArraySlot(parts, {_proto: @218, viewJustify: 0, viewFont: kFont, text: said[i],
+				viewBounds: RelBounds(10, y, width - 20, b.bottom - b.top + 2)});
+			y := y + b.bottom - b.top + 6;
+		end;
+		local height := y + 14;
+		helpSlip := BuildContext({_proto: @180,							// protoFloatNGo
+			viewBounds: RelBounds(app.appAreaLeft + (app.appAreaWidth - width) div 2,
+				app.appAreaTop + Max(0, (app.appAreaHeight - height) div 2), width, height),
+			viewJustify: 0,
+			ReorientToScreen: func() :Close(),
+			helpKey: key,
+			viewQuitScript: func() begin
+				GetGlobalVar('|HostLetters:host|).helpSlip := nil;
+				inherited:?viewQuitScript();
+			end,
+			stepChildren: parts});
+		helpSlip:Open();
+		helpSlip;
+	end,
+
+	Start: func()
+	begin
+		DefGlobalVar(kAppSymbol, self);
+		if HostCanUseLetters() then HostUseLetters(userConfiguration.hostUseLetters);
+	end,
+}

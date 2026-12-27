@@ -38,9 +38,8 @@
 // around (recognition/WordChooser.h), on every host that has the counts of
 // English beside it: userConfiguration.hostWordChooser, off until it is set.
 //
-// For experiments, on a host with more than one way to read words, the
-// Developer panel (host/HostDeveloper.ns), or on a small screen a page of
-// their own, "Handwriting Readers", has "Words read by": Rosetta, the
+// For experiments, on a host with more than one way to read words, a page of
+// Prefs, "Handwriting Readers", has "Words read by": Rosetta, the
 // project's own ink reader (host/HostInkReader.h), the two together, the
 // machine's.  The machine's is the checkbox above; the ink reader's two are
 // userConfiguration.hostWordsBy.  "Compare the readers" shows each word to all
@@ -50,6 +49,8 @@
 // has the ink reader learn from the words that are left as they were read, or put
 // right (userConfiguration.hostLearnInk, off until it is set;
 // host/HostInkReader.h), and "Forget my handwriting" undoes all of that.
+// "Use my letters to help check words", its page, and what the "?" at the end
+// of each line says are HostMyLetters.ns.
 
 {
 	// the checkbox (a row of kReaderRow pixels, between the letter set and
@@ -116,22 +117,21 @@
 		if IsInteger(userConfiguration.hostWordsBy) then userConfiguration.hostWordsBy
 		else if userConfiguration.hostWordReader then 3 else 0,
 
-	// the readers' lines in the Developer panel, under its own; where that
-	// would then be taller than the application area, either way up (Prefs
-	// could not open it: HostSettings.ns, "The pages"), on a page of their own.
-	// (developer.readersPanel: the panel they are on)
-	AddToDeveloper: func()
+	// the readers' lines, on a page of Prefs of their own (developer.readersPanel)
+	AddReadersPage: func()
 	begin
 		local choices := HostWordsByChoices();
 		local developer := GetGlobalVar('|HostDeveloper:host|);
 		if Length(choices) < 2 or not developer then return nil;
-		local panel := developer.panel;
-		local top := panel.height - 20;
-		local height := panel.height + 46;
+		local top := 20;
+		local height := 86;
 		local steps := [];
+		local letters := GetGlobalVar('|HostLetters:host|);				// (the "?" of each line, and the writer's own letters: HostMyLetters.ns)
+		AddArraySlot(steps, letters:HelpButton(top, 'who));
+		AddArraySlot(steps, letters:HelpButton(top + 22, 'compare));
 		AddArraySlot(steps,
 			{_proto: @190,												// protoLabelPicker
-			 viewBounds: {left: 10, top: top, right: -10, bottom: top + 16},
+			 viewBounds: {left: 4, top: top, right: -24, bottom: top + 16},
 			 viewJustify: 48,
 			 text: "Words read by",
 			 labelCommands: choices,
@@ -146,10 +146,12 @@
 				SetUserConfig('hostWordReader, if reader = 3 then true else nil);
 				if reader = 1 or reader = 2 then SetUserConfig('hostWordsBy, reader) else RemoveSlot(userConfiguration, 'hostWordsBy);
 				HostUseWordsBy(reader);
+				local switch := GetGlobalVar('|HostLetters:host|).switch;
+				if switch then switch:ReaderNow();
 			 end});
 		AddArraySlot(steps,
 			{_proto: @164,												// protoCheckbox
-			 viewBounds: {left: 10, top: top + 22, right: -10, bottom: top + 40},
+			 viewBounds: {left: 4, top: top + 22, right: -24, bottom: top + 40},
 			 viewJustify: 48,
 			 text: "Compare the readers",
 			 buttonValue: true,
@@ -161,9 +163,10 @@
 			 end,
 			 valueChanged: func() HostCompareReaders(viewValue)});
 		if HostWordChooserTitle() then begin
+			AddArraySlot(steps, letters:HelpButton(top + 44, 'before));
 			AddArraySlot(steps,
 				{_proto: @164,											// protoCheckbox
-				 viewBounds: {left: 10, top: top + 44, right: -10, bottom: top + 62},
+				 viewBounds: {left: 4, top: top + 44, right: -21, bottom: top + 62},
 				 viewJustify: 48,
 				 text: "Suggest for the word before (experimental)",
 				 buttonValue: true,
@@ -183,9 +186,10 @@
 		local both := nil;
 		foreach c in choices do if c.value = 1 then both := true;
 		if both then begin
+			AddArraySlot(steps, letters:HelpButton(line, 'rescue));
 			AddArraySlot(steps,
 				{_proto: @164,											// protoCheckbox
-				 viewBounds: {left: 10, top: line, right: -10, bottom: line + 18},
+				 viewBounds: {left: 4, top: line, right: -24, bottom: line + 18},
 				 viewJustify: 48,
 				 text: "Read words left as ink (experimental)",
 				 buttonValue: true,
@@ -203,9 +207,11 @@
 			height := height + 22;
 		end;
 		if HostCanLearnInk() then begin
+			AddArraySlot(steps, letters:HelpButton(line, 'learn));
+			AddArraySlot(steps, letters:HelpButton(line + 22, 'forget));
 			AddArraySlot(steps,
 				{_proto: @164,											// protoCheckbox
-				 viewBounds: {left: 10, top: line, right: -10, bottom: line + 18},
+				 viewBounds: {left: 4, top: line, right: -24, bottom: line + 18},
 				 viewJustify: 48,
 				 text: "Learn my handwriting (experimental)",
 				 buttonValue: true,
@@ -221,29 +227,19 @@
 				 end});
 			AddArraySlot(steps,
 				{_proto: @226,											// protoTextButton
-				 viewBounds: {left: 30, top: line + 22, right: 190, bottom: line + 38},
+				 viewBounds: {left: 24, top: line + 22, right: 184, bottom: line + 38},
 				 text: "Forget my handwriting",
 				 forgetButton: true,
 				 buttonClickScript: func()
 					AsyncConfirm("Forget everything the Ink Reader has learned of your handwriting? It cannot be undone.",
 						'okCancelDefaultCancel, func(yes) if yes then HostForgetInk())});
+			line := line + 44;
 			height := height + 44;
 		end;
-		local app := GetAppParams();
-		if height > Min(app.appAreaWidth, app.appAreaHeight) then begin
-			local up := top - 20;									// (from under the Developer's lines to the top)
-			foreach row in steps do
-				row.viewBounds := {left: row.viewBounds.left, top: row.viewBounds.top - up,
-					right: row.viewBounds.right, bottom: row.viewBounds.bottom - up};
-			panel := {_proto: @385, overview: "Handwriting Readers", icon: panel.icon, stepChildren: []};	// protoPrefsRollItem
-			height := height - up;
-			RegPrefs('|HostReaders:host|, panel);
-		end;
-		local rows := Clone(panel.stepChildren);
-		foreach row in steps do AddArraySlot(rows, row);
-		panel.stepChildren := rows;
-		panel.height := height;
-		panel.viewBounds := {left: 0, top: 0, right: 0, bottom: height};
+		if HostCanUseLetters() then height := height + letters:AddLines(steps, line);
+		local panel := {_proto: @385, overview: "Handwriting Readers", icon: developer.panel.icon, height: height, stepChildren: steps,	// protoPrefsRollItem
+			viewBounds: {left: 0, top: 0, right: 0, bottom: height}};
+		RegPrefs('|HostReaders:host|, panel);
 		developer.readersPanel := panel;
 	end,
 
@@ -255,7 +251,7 @@
 		HostUseWordsBy(:WordsByNow());
 		HostRescueInk(userConfiguration.hostRescueInk);
 		if HostCanLearnInk() then HostLearnInk(userConfiguration.hostLearnInk);
-		:AddToDeveloper();
+		:AddReadersPage();
 		if chooser then begin
 			HostUseWordChooser(userConfiguration.hostWordChooser);
 			HostUseSecondThoughts(userConfiguration.hostSecondThoughts);

@@ -12,7 +12,11 @@
 #include "WordReader.h"
 #include "RecogTrace.h"
 #include "HostInkReader.h"
+#include "HostInkLetters.h"
+#include "UnitPublic.h"
+#include "Stroke.h"
 #include "ParagraphView.h"		// HostDoubtfulWordArea
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef __ANDROID__
@@ -28,6 +32,7 @@
 #include "NewtonExceptions.h"
 
 extern const char gHostWordEnginesSource[];	// HostWordEngines.ns (HostWordEnginesSource.cpp, generated)
+extern const char gHostMyLettersSource[];	// HostMyLetters.ns, likewise
 
 
 // The word reader this host has (recognition/WordReader.h): a Boox's, or
@@ -225,6 +230,134 @@ FHostForgetInk(RefArg /*rcvr*/)
 }
 
 
+// The writer's own letters (host/HostInkLetters.h, the page HostMyLetters.ns):
+// HostCanUseLetters() ==> whether there is a reader to weigh them; HostUseLetters(on);
+// HostLettersWritten(text) ==> how many of its characters have been written
+static Ref
+FHostCanUseLetters(RefArg /*rcvr*/)
+{
+	return InkWordReader() != nil && InkWordReader()->fUnlike != nil && CanReadWordsBy(kWordsByBoth) ? TRUEREF : NILREF;
+}
+
+static Ref
+FHostUseLetters(RefArg /*rcvr*/, RefArg on)
+{
+	HostInkLettersUse(NOTNIL(on));
+	return NILREF;
+}
+
+static Ref
+FHostLettersWritten(RefArg /*rcvr*/, RefArg text)
+{
+	char letters[72];
+	ConvertFromUnicode(GetCString(text), letters, kMacRomanEncoding, 71);
+	letters[71] = 0;
+	long written = 0;
+	for (const char* c = letters; *c != 0; c++)
+		written += HostInkLetterWritten(*c);
+	return MAKEINT(written);
+}
+
+// HostLetterStroke(unit, letter, copy, box): the stroke added to that box of the page,
+// `box` on the screen ==> whether it was taken
+static Ref
+FHostLetterStroke(RefArg /*rcvr*/, RefArg unit, RefArg letter, RefArg copy, RefArg box)
+{
+	TStroke* stroke = StrokeFromRef(unit)->Stroke();
+	Rect r;
+	if (!FromObject(box, r) || r.right <= r.left || r.bottom <= r.top)
+		return NILREF;
+	const long count = StrokeFromRef(unit)->Size();
+	WordReaderPoint* points = count > 0 ? (WordReaderPoint*) malloc(count * sizeof(WordReaderPoint)) : nil;
+	if (points == nil)
+		return NILREF;
+	// (to an eighth of a pixel, as the readers have a word)
+	Boolean locked = AcquireStroke(stroke);
+	for (long i = 0; i < count; i++)
+	{
+		FPoint at;
+		stroke->GetFPoint(i, &at);
+		points[i].fX = ((float) at.x / 65536 - r.left) / (r.right - r.left);
+		points[i].fY = ((float) at.y / 65536 - r.top) / (r.bottom - r.top);
+		points[i].fMs = 0;
+	}
+	if (locked)
+		ReleaseStroke();
+	const bool taken = HostInkLetterStroke((char) RCHAR(letter), RINT(copy), points, count);
+	free(points);
+	return taken ? TRUEREF : NILREF;
+}
+
+// HostLetterInk(letter, copy, box) ==> its strokes in the box (which is in the
+// drawing view's own coordinates), each [x, y, x, y, ...] for MakePolygon
+static Ref
+FHostLetterInk(RefArg /*rcvr*/, RefArg letter, RefArg copy, RefArg box)
+{
+	RefVar strokes(MakeArray(0));
+	Rect r;
+	if (!FromObject(box, r))
+		return strokes;
+	const WordReaderPoint* points;
+	for (long s = 0, count; (count = HostInkLetterGet((char) RCHAR(letter), RINT(copy), s, &points)) > 0; s++)
+	{
+		long* at = (long*) malloc((count + 1) * 2 * sizeof(long));
+		if (at == nil)
+			break;
+		long n = 0;
+		for (long i = 0; i < count; i++)
+		{
+			const long x = r.left + lroundf(points[i].fX * (r.right - r.left)), y = r.top + lroundf(points[i].fY * (r.bottom - r.top));
+			if (n > 0 && at[2 * n - 2] == x && at[2 * n - 1] == y)
+				continue;
+			at[2 * n] = x;
+			at[2 * n++ + 1] = y;
+		}
+		if (n == 1)									// (a dot: a line has two ends)
+		{
+			at[2] = at[0] + 1;
+			at[3] = at[1];
+			n = 2;
+		}
+		RefVar line(MakeArray(2 * n));
+		for (long i = 0; i < 2 * n; i++)
+			SetArraySlot(line, i, RefVar(MAKEINT(at[i])));
+		free(at);
+		AddArraySlot(strokes, line);
+	}
+	return strokes;
+}
+
+// HostClearLetter(letter, copy), its box emptied; HostSaveLetters();
+// HostLettersDone(), the page closed; HostForgetLetters(), all of them
+static Ref
+FHostClearLetter(RefArg /*rcvr*/, RefArg letter, RefArg copy)
+{
+	HostInkLetterClear((char) RCHAR(letter), RINT(copy));
+	return NILREF;
+}
+
+static Ref
+FHostSaveLetters(RefArg /*rcvr*/)
+{
+	HostInkLettersSave();
+	return NILREF;
+}
+
+static Ref
+FHostLettersDone(RefArg /*rcvr*/)
+{
+	HostInkLettersDone();
+	return NILREF;
+}
+
+static Ref
+FHostForgetLetters(RefArg /*rcvr*/)
+{
+	HostInkLettersForget();
+	return NILREF;
+}
+
+
 void
 HostInstallWordEngines(void)
 {
@@ -247,12 +380,28 @@ HostInstallWordEngines(void)
 		{ "HostInkLearnt", (void*) FHostInkLearnt, 0 },
 		{ "HostForgetInk", (void*) FHostForgetInk, 0 },
 		{ "HostWordEngines", (void*) FHostWordEngines, 0 },
+		{ "HostCanUseLetters", (void*) FHostCanUseLetters, 0 },
+		{ "HostUseLetters", (void*) FHostUseLetters, 1 },
+		{ "HostLettersWritten", (void*) FHostLettersWritten, 1 },
+		{ "HostLetterStroke", (void*) FHostLetterStroke, 4 },
+		{ "HostLetterInk", (void*) FHostLetterInk, 3 },
+		{ "HostClearLetter", (void*) FHostClearLetter, 2 },
+		{ "HostSaveLetters", (void*) FHostSaveLetters, 0 },
+		{ "HostLettersDone", (void*) FHostLettersDone, 0 },
+		{ "HostForgetLetters", (void*) FHostForgetLetters, 0 },
 	};
 	for (const auto& native : kNatives)
 		SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) native.fName)),
 					 RefVar(MakeCFunction(native.fCode, native.fArgs, nil)));
 	newton_try
 	{
+		// (the lines it serves are there with more readers than Rosetta alone)
+		if (InkWordReader() != nil || HostWordReader() != nil)
+		{
+			RefVar page(ParseString(RefVar(MakeString(gHostMyLettersSource))));
+			RefVar letters(InterpretBlock(page, RefVar()));
+			NSSend(letters, RefVar(Intern((char*) "Start")));
+		}
 		RefVar fn(ParseString(RefVar(MakeString(gHostWordEnginesSource))));
 		RefVar slip(InterpretBlock(fn, RefVar()));
 		NSSend(slip, RefVar(Intern((char*) "Start")));

@@ -233,9 +233,8 @@ and its password lines are `_noAutoAdd`, so what is read there is not added
 to the writer's own words.  A new form with a password must do the same.  NOT
 YET: the ROM's own PIN pad (`protoPin`), whose taps the pen's files still hold.
 
-**Handwriting settings** follow these on a host with more than one way to read words,
-or, where the page would then be taller than the screen, either way up, are on a page
-of their own in Prefs, **Handwriting Readers** ("The handwriting settings", below).
+**Handwriting settings** have a page of their own in Prefs, **Handwriting Readers**, on a host
+with more than one way to read words ("The handwriting settings", below).
 
 Nothing of these is kept: each tool starts off at every boot (the handwriting
 settings are kept, but for "Compare the readers").  A new
@@ -260,8 +259,8 @@ In Prefs, **Handwriting Recognition**:
   it, where the Newton writes the first.  The other guesses are still there
   with a double tap on the word.
 
-In Prefs, **Developer**, or where that page would be taller than the screen, either
-way up, a page of their own, **Handwriting Readers**; each only where newton has what it needs:
+In Prefs, **Handwriting Readers**, each only where newton has what it needs (the circled
+"?" at the end of a line says what it does):
 
 - **Words read by**: who reads what is written.  *Rosetta* is the Newton as
   Apple made it.  *Rosetta + Ink* has the ink reader, a newer reader still
@@ -279,6 +278,11 @@ way up, a page of their own, **Handwriting Readers**; each only where newton has
   written, and from those put right.  It takes some hundred words to show.
   What it learns is kept on this machine only: numbers, neither the ink nor the
   words.  **Forget my handwriting** removes it.
+- **Use my letters to help check words** (experimental): the writer writes each letter and
+  number twice on a page, **My Letters**.  *Rosetta + Ink* then compares its closest
+  guesses, drawn in those letters, with what was written.  It is gray with any other
+  choice.  The letters are kept on this machine only; turning it off keeps them, and
+  **Forget my letters...** on the page removes them.
 - **Compare the readers**: for testing.  Every reader reads each word, and
   their answers are logged, so what is written is in the log.  Writing is
   slower, and it is off again when newton is next started.
