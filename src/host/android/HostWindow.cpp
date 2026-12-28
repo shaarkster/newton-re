@@ -1326,7 +1326,8 @@ RenderThread(void)
 		{
 			// woken when there is something to do; every 4 ms while the pen
 			// writes or a refresh is pending (the ghost clearing, the overlay)
-			bool busy = penWas || ghosts || inkStroke || held.any || pending.any;
+			// (but not without a window: there is nothing to refresh)
+			bool busy = windowVersion != -1 && (penWas || ghosts || inkStroke || held.any || pending.any);
 			std::unique_lock<std::mutex> wake(gWakeLock);
 			gWake.wait_for(wake, std::chrono::milliseconds(busy ? kBusyWaitMs : kIdleWaitMs),
 						   [] { return gWakeAsked || gScreenDirty.load() || gStopping.load(); });
@@ -1337,6 +1338,9 @@ RenderThread(void)
 		std::lock_guard<std::mutex> lock(gWindowLock);
 		if (gWindow == nullptr)
 		{
+			// (the next window is drawn whole.  Left true, this ended every wait
+			// at once: a whole core in the background on the Boox, 2026-12-28)
+			gScreenDirty.store(false);
 			windowVersion = -1;
 			continue;
 		}
