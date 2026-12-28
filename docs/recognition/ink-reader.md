@@ -93,8 +93,10 @@ choice is without it.
 ## How it reads
 
 A small network - three bidirectional LSTM layers, then a linear layer to the
-letters and a blank - reads a word's strokes as a run of short pen moves, and
-gives at each move how likely each letter is to have just been written.  The
+letters and a blank - reads a word's strokes as a run of curves, one for each
+movement of the pen and some 13 a word (the same as the package's, by the same code:
+the reader's `small/curves.inc`), and
+gives at each curve how likely each letter is to have just been written.  The
 word is then the likeliest spelling that follows the letters and a list of
 words together (a beam search over the list held as a tree of its letters).
 What is in no list costs it: a letter of an unlisted word 4 (a natural
@@ -114,7 +116,8 @@ touches no object heap, so it can run on a thread of its own.
   no one person's hand (`network/`, with the credits it must go with).
   Configuring a build puts it in `<build>/host/inkreader/`, unless a `model.bin`
   is there already: one of your own stays, and to have a newer general one
-  delete it and configure again.
+  delete it and configure again.  A network for short, even pen moves, as before
+  28 December 2026, is no longer read: configuring puts it aside as `model.bin.old`.
 - `words.tsv`: the words it may read, a `word<TAB>bonus` line each, the bonus
   the natural logarithm of a frequent word's advantage (`word` alone has
   none), and at the end `<TAB>count`, how many words there are.
@@ -140,8 +143,8 @@ the folder).  Without them there is no reader.
 
 It is a word reader (`recognition/WordReader.h`) beside the machine's own, if
 it has one, and works with "Printing".  It reads on a thread of its own at a lower
-priority (on Linux) - on the reMarkable Move about 66 ms a word, on the second
-core - while the reading task sleeps, so the ink is still drawn.  After
+priority (on Linux) - on the reMarkable Move about 66 ms a word with the network before this one, which took
+some seven times the work, on the second core - while the reading task sleeps, so the ink is still drawn.  After
 `kWordReaderTimeout` (0.7 s) Rosetta's reading stands.  While the readers are
 compared, or with "Log handwriting" on, each reader gives a line on the standard error
 (newton.log on the reMarkable):
@@ -292,12 +295,12 @@ learns from each word that was left as it was read, or put right:
   network does not know, and passwords, which no reader is shown.
 - The reading thread learns when it has no word to read (`LearnInkWord`): three
   small steps, of the last layer only, up the slope of the logarithm of the
-  true word's chance.  On a desktop some 20 ms a word, most of it reading the ink again.
+  true word's chance.  On a desktop a few ms a word.
 - What was learnt - the last layer's 10,320 numbers, 41 KB, no ink and no words - is kept in
   `<store>.hand` beside the internal store, which only its owner may read, and is sent
   nowhere.  It is written after ten words, after 15 seconds without one, and when learning is turned
   off; ending newton sooner loses up to nine words' learning.  It fits only the network that learnt it, and a
-  damaged one is refused.  `--erase` removes it.
+  damaged one is refused: after a new network it learns anew, and the next saving takes the old file's place.  `--erase` removes it.
 - Turned off, the reader is as it came, and the file stays.  "Forget my
   handwriting" asks, then puts the reader back as it came and removes the file.
 

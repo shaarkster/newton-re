@@ -298,9 +298,20 @@ if(NEWTON_INKREADER)
     # the words it may read, made from the Newton's own word lists into
     # inkreader/ beside newton, where newton looks for them and for the
     # network, model.bin: the reader's general one, unless one is there
-    # already (docs/recognition/ink-reader.md)
-    if(EXISTS ${INKREADER_ROOT}/network/model.bin AND NOT EXISTS ${CMAKE_CURRENT_BINARY_DIR}/inkreader/model.bin)
-        file(COPY ${INKREADER_ROOT}/network/model.bin ${INKREADER_ROOT}/network/CREDITS.txt
+    # already (docs/recognition/ink-reader.md); one for ink taken in another way
+    # (the 4 bytes at 20), which would be refused, is put aside
+    set(general ${INKREADER_ROOT}/network/model.bin)
+    set(network ${CMAKE_CURRENT_BINARY_DIR}/inkreader/model.bin)
+    if(EXISTS ${general} AND EXISTS ${network})
+        file(READ ${general} takes OFFSET 20 LIMIT 4 HEX)
+        file(READ ${network} took OFFSET 20 LIMIT 4 HEX)
+        if(NOT took STREQUAL takes)
+            message(STATUS "the ink reader's old network is no longer read: now ${network}.old")
+            file(RENAME ${network} ${network}.old)
+        endif()
+    endif()
+    if(EXISTS ${general} AND NOT EXISTS ${network})
+        file(COPY ${general} ${INKREADER_ROOT}/network/CREDITS.txt
              DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/inkreader)
     endif()
     if(Python3_FOUND)
@@ -1876,7 +1887,7 @@ function(newton_wordsby_test name files reading)
                          FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception|Rosetta \"[^t]|chooser: [0-9]+ ms: \"[^t]|after \"not|strokes as \"n|kinds: \"n")
 endfunction()
 if(NEWTON_INKREADER)
-    newton_wordsby_test(host.NewtonWordsBy ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "ooo")
+    newton_wordsby_test(host.NewtonWordsBy ${CMAKE_BINARY_DIR}/recognition/tests/inkreader "oo")
     set_tests_properties(host.NewtonWordsBy PROPERTIES FIXTURES_REQUIRED inkreader_files)
     if(NEWTON_INKREADER_FILES AND EXISTS "${NEWTON_INKREADER_FILES}/model.bin" AND EXISTS "${NEWTON_INKREADER_FILES}/words.tsv")
         newton_wordsby_test(host.NewtonWordsBy.real "${NEWTON_INKREADER_FILES}" "to")
@@ -1890,7 +1901,7 @@ if(NEWTON_INKREADER)
              --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/learnink.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(host.NewtonLearnInk PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED inkreader_files
                          ENVIRONMENT "NEWTON_INKREADER=${CMAKE_BINARY_DIR}/recognition/tests/inkreader;NEWTON_TRACE_ROSETTA=1"
-                         PASS_REGULAR_EXPRESSION "Ours learns \"ooo\".*Ours learns \"ooo\".*Ours learns \"to\".*learnink: done, 0 failed"
+                         PASS_REGULAR_EXPRESSION "Ours learns \"oo\".*Ours learns \"oo\".*Ours learns \"to\".*learnink: done, 0 failed"
                          FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
 
     # "Use my letters to help check words": its line, its page - written in, a box emptied, the pages turned, forgotten - and what

@@ -10,7 +10,7 @@
 // has a letter typed against it and the fourth is taken out, and neither is learnt; the
 // fifth is learnt.  Then the button, and all is forgotten; and off, nothing more is kept.
 // Needs the ink reader's files: recognition.InkReader makes small ones, whose
-// reader has every stroke as an "o" ("to" is "ooo").
+// reader has every stroke as an "o" ("to" is "oo": its three strokes are too few curves for a third).
 //
 // Prints "learnink: <step>: ok" or "FAILED", and "learnink: done, N failed".
 
@@ -71,7 +71,7 @@ end;
 liEdits := func() begin
   local infos := Clone(correctInfo.info);
   local kept := true;
-  foreach info in infos do if not info.hostInkWord or not StrEqual(info.words[0].word, "ooo") then kept := nil;
+  foreach info in infos do if not info.hostInkWord or not StrEqual(info.words[0].word, "oo") then kept := nil;
   call liCheck with ("their ink kept", kept and Length(infos) = 5);
   // the second put right, as the corrector does it (protoCorrector.ReplaceWord)
   local right := DeepClone(infos[1]);

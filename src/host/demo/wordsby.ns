@@ -126,7 +126,7 @@ call walkSetup with ([2, 0, 45, 34, 14, 37], func()		// "Daniel" in ADB key code
             HostUseWordsBy(2);
             call penWriteWord with ("to", 60, 380);
             IdleStrokes();
-            call waitFor with ("wordsby: the ink reader's word", func() call brCount with (GetRoot(), "ooo") = 1
+            call waitFor with ("wordsby: the ink reader's word", func() call brCount with (GetRoot(), "oo") = 2		// ("boox" has the other)
                 or call brCount with (GetRoot(), "to") >= 3, func() begin
               Print("wordsby: done, " & NumberStr(brFailures) & " failed");
               HostQuit();
