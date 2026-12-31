@@ -235,6 +235,9 @@ least squares to the last eight such pairs once three off a line agree
 within 24 pixels, and from then on each stroke is the device's; until then,
 and again from scratch when a pair disagrees (the tablet turned), AppLoad's
 own points are the pen.  The log says "the pen's map learnt" and "dropped".
+Where the framebuffer is the panel's own size, as on the Move, nothing is
+learnt: the map is 1:1 from the start (`PenFit::SetIdentity`, 2026-12-04;
+`NEWTON_RM_PEN_LEARN=1` learns it anyway).
 
 **The type folio.**  Its keyboard is `rM_Keyboard` on the pogo connector
 (`/dev/input/event4` on the owner's tablet, language `US` in its sysfs
@@ -785,7 +788,7 @@ AppLoad) has run v0.0.5 and a build of the branch hwr_changes.
   top did nothing.
 
 What was found wrong and is not fixed is in `docs/next-steps.md`, "The
-reMarkable's pen and scroll arrows".
+reMarkable: what is left".
 
 ## A Newton icon in xochitl's sidebar (planned, 2026-12-04)
 

@@ -9,6 +9,24 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-31: The Move's pen stalls are gone (a check of its pen logs)
+
+The list of open faults still had the reMarkable's stalls of 2026-11-29 (a gap
+of 45 ms or more in 41% to 62% of the moving strokes).  Counted again in the
+saved pen logs, with one thing more: whether the pen travelled over 1.5 pixels
+in the gap.  The device sends nothing while the pen is still, so a gap alone
+may be a pause of the hand.
+
+- 2026-11-29 and -30 (four sessions, 860 strokes): the pen moved in the gap in
+  8 to 12% of the strokes.  Those are stalls.
+- From 2026-12-04 to -25, sessions of 65 strokes or more: 0 to 2%; none in the
+  longest, 2026-12-21, 1,764 strokes.  About a third still have a gap, the pen
+  at rest.
+
+What ended them is not known: they were already gone in the first session of
+2026-12-04, before that day's changes and the later ones to the panel and the
+pen line.  The other faults of that list were mended too (below); it is cut to what is left.
+
 ## 2026-12-27: Capitals inside a sentence, and acronyms
 
 - "The Sun" is "The sun" when the ink says so, and Rosetta's "AWOL" stands when the ink reader has nothing
@@ -1185,8 +1203,8 @@ Also established, with nothing changed for it: a reMarkable build of this
 branch made on Linux (zig 0.16.0) runs on a Move, at `--display 318x564
 --scale 3` (954 x 1692: AppLoad shows it 1:1), and the Host page's Shut
 down ends it (`docs/host-remarkable.md`, "The Paper Pro Move").  What the logs found wrong
-and is still to do is in `docs/next-steps.md`, "The reMarkable's pen and
-scroll arrows".
+and was then still to do has been done since, but for what `docs/next-steps.md`
+keeps ("The reMarkable: what is left").
 
 ## 2026-12-11: every ctest passes on Linux, unseen and unheard (branch test_fixes)
 

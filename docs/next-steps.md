@@ -179,67 +179,36 @@ and views).  Each harmless kind found is worth teaching the tool; the
 commonest left is one call of ours that the ROM writes out in each branch
 (`TRootView::RealDoCommand`).
 
-### The reMarkable's pen and scroll arrows (2026-11-29, branch hwr_changes)
+### The reMarkable: what is left (2026-12-31)
 
-Found in a user's logs and pen recordings from a Paper Pro Move
-(`docs/host-remarkable.md`, "The Paper Pro Move"; the fix the branch does
-hold is in `docs/work-log.md`, 2026-11-29).  None of these is fixed:
+The faults of 2026-11-29 on the owner's Paper Pro Move are mended (the pen's
+place, the gaps and doubled lines in the ink, the stalls, the palms, the
+button bar's arrow): `docs/work-log.md`, 2026-12-04 to 2026-12-31.  Left:
 
-- **The pen's map is lost and goes wrong** (`remarkable/PenFit.h`).
-  `Solve`'s determinant test is relative to the distance from the top left
-  corner, so small writing low on the page cannot be fitted: the map is
-  dropped without a word in the log and AppLoad's bunched points are the pen
-  (67% of simulated strokes of 24-pixel letters near the bottom of a Paper
-  Pro).  Late AppLoad points within the 24-pixel tolerance bend it:
-  one map learnt on the Move put points 100 pixels out on average.  In one
-  session of 894 strokes it was learnt 47 times and logged as dropped 3.
-  To do: the identity when the framebuffer is the panel's own size (AppLoad
-  then shows it 1:1); otherwise sums taken about the points' centre, the last
-  good map kept when a fit fails, a sheared map refused.
-- **Stalls in the pen**: 41% to 62% of the moving strokes, a session, have a
-  gap of 45 ms or more, often with a bunch of points after it.  Suspected,
-  not proven: the pen overlay sends AppLoad an update for nearly every pen
-  event (14,400 in 131 s) with a blocking `send`.  To do: join the overlay's rectangles, then measure; the
-  device's own timestamps after that.  (Smoothed by hand the same strokes
-  read no better in Printing: this is for the feel of the ink, which the user
-  finds sluggish.)  Positions are also rounded to a panel pixel
-  (`QTFBPanel::ReadPen`), and at 1024 pixels and more the tablet driver
-  reads half a pixel (`RawPerPixel`).
-- **Palm rejection** (2026-12-04): `PalmGuard.h` and the finger count
-  corrected from the touch device - tried on the Move and working (palms
-  kept out, finger taps move the caret; `docs/host-remarkable.md`, "Palm
-  rejection").  Only on the Move so far: the Paper Pro's touch sizes are
-  not measured (`tools/host/rmtouch.py` would show them).  In
-  the same day's last session the map was learnt badly again (x = 1.1841 u
-  ... - 25.4, then dropped and relearnt 36 pixels out in x) - the item
-  above, now seen on the Move with the framebuffer the panel's own size
-  (954 x 1696).  Done the same day, also untried on the tablet: there the
-  map is now the identity from the start and kept (`PenFit::SetIdentity`;
-  three pairs in a row off by more than 24 pixels go back to learning;
-  `NEWTON_RM_PEN_LEARN=1` learns it anyway).  The Paper Pro at its own
-  1620 x 2160 gets the same; other framebuffer sizes still learn, with the
-  faults listed above.
-- **The button bar's scroll arrows run on**: a tap on them held 130 ms scrolls
-  two pages, 250 ms three, 500 ms five (30 and 70 ms one), so a new note's
-  top goes past the top of the screen.  At 320 x 480 and on the ROM image
-  too: the ROM's loop has no pacing of its own (`upButton`, `downButton`,
-  `romsrc/objects/shared/frames.ns`), as `abstractArrow`'s had not (paced
-  2026-10-25).  To do: the same pacing, a DEVIATION, and a ctest.
+- **Other framebuffer sizes than the panel's own** still learn the pen's map
+  (`remarkable/PenFit.h`), with its faults: `Solve`'s determinant test is
+  relative to the distance from the top left corner, so small writing low on
+  the page cannot be fitted, and late AppLoad points within the 24-pixel
+  tolerance bend the map.  To do: sums taken about the points' centre, the
+  last good map kept when a fit fails, a sheared map refused.
+- **The Paper Pro** has the same 1:1 map at its own 1620 x 2160, untried
+  there, and its touch sizes are not measured for the palm rejection
+  (`tools/host/rmtouch.py` would show them).
+- **Pen positions** are rounded to a panel pixel (`QTFBPanel::ReadPen`), and
+  at 1024 pixels and more the tablet driver reads half a pixel (`RawPerPixel`).
 - **An image larger than the panel** (330 x 568 at 3x on 954 x 1696) is shrunk
   by AppLoad, blurred, with blank rows at the top and bottom.  newton only
   logs it.
 - **AppLoad's drag down from the top centre** did not close newton on the
   Move, with the Marker or a finger (software 3.29.1.0); the cause is not
   known.
-- **"the machine has not run a task for 10 seconds"** is logged while newton
-  is merely idle.
 
 ### "The machine has not run a task for 10 seconds" while idle (seen 2026-12-04)
 
 On the reMarkable the host's watchdog writes this, with a dump of every
 task, again and again while newton simply sits idle (39 times in each
-session's `newton.log` on 2026-12-04; every task waiting, the idle task
-holding the baton).  Harmless, but it buries the log: worth telling an
+session's `newton.log` on 2026-12-04, over a thousand on 2026-12-25; every
+task waiting, the idle task holding the baton).  Harmless, but it buries the log: worth telling an
 idle machine from a stuck one before reporting.
 
 ### Four ctests that fail on main under Linux (seen 2026-12-04)
