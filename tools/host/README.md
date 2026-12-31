@@ -125,6 +125,10 @@ the real-time clock or a host interrupt source - and how long
 
     grep "\[idle\] kernel" idle.log | awk '{print $4,$5,$6}' | sort | uniq -c
 
+With it the watchdog's report ("the machine has not run a task for 10
+seconds") comes for a machine at rest too, which it otherwise leaves out: for
+tasks that may be blocked on one another.
+
 A machine at rest wakes a few times a second.  It found the host's keyboard
 task looking every 10 ms (a timer every 10 ms, a hundred waits a second:
 `docs/host-runtime.md`, "The idle task's wait"), and the notebook idling

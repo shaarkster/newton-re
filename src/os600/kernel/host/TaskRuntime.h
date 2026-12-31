@@ -80,7 +80,24 @@ void		HostPreemptionPoint();					// a due interrupt taken here; the baton may be
 // thread of the host's own that notices the baton has not been handed
 // on for that many seconds and prints what every task was doing.  It
 // only watches; it never touches the runtime.
+// A machine at rest is not reported: switched off (HostPowerAsleep), or the
+// idle task waiting for its next deadline with nothing the user did since
+// the last task ran.  A pen sample or a key that no task ran for is
+// reported.  So tasks blocked on one another with nobody at the pen go
+// unreported; NEWTON_TRACE_IDLE (tools/host/README.md) reports rests too.
 void		HostWatchdogStart(long seconds);
+
+// The watchdog's look, once a second, apart from its thread for the test
+// (os600/kernel/tests/test_Watchdog.cpp): ==> true when a report is due,
+// once for each stop.
+struct HostWatch
+{
+	unsigned long	fHandovers;		// the batons taken, at the last look
+	ULong			fActivity;		// HostUserActivity when a task last ran
+	long			fQuiet;			// looks since then, but for those at rest
+	Boolean			fTold;
+};
+Boolean		HostWatchLook(HostWatch* watch, unsigned long handovers, ULong activity, Boolean idle, Boolean off, long seconds);
 
 // A task that keeps the baton on purpose - a driver's timed busy-wait
 // (ATA Support polling a card that has gone, until its own timeout) - says

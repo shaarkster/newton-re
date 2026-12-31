@@ -655,7 +655,10 @@ before the session, same calibration:
 
 ### Watching a tablet one cannot see
 
-The window traces itself for this (`run.sh` turns both on):
+The window traces itself for this (`run.sh` turns the tracing on when there is
+a file `trace` beside the store - `touch /home/root/newton-data/<app>/trace`,
+and start newton again; until 2026-12-31 it was always on - and cuts a
+`newton.log` over 2 MB to its newest 1 MB at each start):
 
 - `NEWTON_RM_TRACE=1`: every update (waveform, rectangle in display
   pixels) and for each stroke a line like `[rm] stroke: 0.40 s, 21 pen
@@ -962,7 +965,8 @@ rectangles instead:
 - each rectangle is copied into `shown` and painted from it, so the panel
   shows exactly what `shown` says even while the Newton draws meanwhile.
 
-The trace (`NEWTON_RM_TRACE=1`, as the app's `run.sh` sets) reports with
+The trace (`NEWTON_RM_TRACE=1`, as the app's `run.sh` sets with a file `trace`
+beside the store) reports with
 the other counts `changes in N frames as M rectangles, P display pixels
 sent where one rectangle a frame would have sent Q (R%)`.  Under the qtfb
 stand-in (qemu, WSL; `qtfbserver.py` now reports the pixels the updates

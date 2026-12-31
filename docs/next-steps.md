@@ -203,14 +203,6 @@ button bar's arrow): `docs/work-log.md`, 2026-12-04 to 2026-12-31.  Left:
   Move, with the Marker or a finger (software 3.29.1.0); the cause is not
   known.
 
-### "The machine has not run a task for 10 seconds" while idle (seen 2026-12-04)
-
-On the reMarkable the host's watchdog writes this, with a dump of every
-task, again and again while newton simply sits idle (39 times in each
-session's `newton.log` on 2026-12-04, over a thousand on 2026-12-25; every
-task waiting, the idle task holding the baton).  Harmless, but it buries the log: worth telling an
-idle machine from a stuck one before reporting.
-
 ### Four ctests that fail on main under Linux (seen 2026-12-04)
 
 Run alone, on main (758d4e62) as on hwr_changes, with the same Linux

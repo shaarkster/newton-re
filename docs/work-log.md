@@ -9,6 +9,29 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-31: A log with less in it
+
+Counted in the Move's `newton.log` (17 to 25 December, 10.6 MB): two thirds of
+it was the window's tracing, and 1,053 times "the machine has not run a task
+for 10 seconds" with every task listed, 1,039 of them an idle machine and 14
+one switched off.
+
+- The watchdog no longer reports a machine at rest: switched off, or the idle
+  task waiting for its deadline with nothing the user did since a task last
+  ran.  A task that keeps the baton is reported as before, and so is a pen
+  sample or a key that no task ran for.  Tasks blocked on one another with
+  nobody at the pen look the same as rest and are not reported any more:
+  `NEWTON_TRACE_IDLE` reports rests too.  ctest `os600.kernel.Watchdog`.
+- The reMarkable's `run.sh` traces the window only with a file `trace` beside
+  the store, and cuts a `newton.log` over 2 MB to its newest 1 MB at the start
+  (`docs/host-remarkable.md`, "Watching a tablet one cannot see").
+- The same log's 16 "exception in a unit handler: evt.ex.fr (-48221)" were all
+  taps on the Action button's place, on 18 December, as the Writing Collector
+  was being written.  -48221 is a ref into a package that has gone: an
+  earlier version of the package left its routing format registered when it was
+  replaced.  Mended in the package before its first commit (its
+  `removeScript`), not a fault of newton's; read from the log, not replayed.
+
 ## 2026-12-31: The Move's pen stalls are gone (a check of its pen logs)
 
 The list of open faults still had the reMarkable's stalls of 2026-11-29 (a gap

@@ -39,6 +39,7 @@
 #include "hal/MMU.h"
 #include "hal/host/Host.h"
 #include "hal/host/HostInterruptSources.h"
+#include "hal/host/HostPower.h"
 #include "MonitorGlue.h"
 
 #include <stdio.h>
@@ -94,6 +95,7 @@ static std::map<TTask*, HostTaskContext*>	gContexts;
 static TTask*							gRunningTask = nil;		// whose thread holds the baton
 static thread_local HostTaskContext*	gMyContext = nil;		// the calling task thread's own
 static std::atomic<unsigned long>		gHandovers(0);			// bumped every time the baton is taken (and by HostTaskBusy)
+static std::atomic<bool>				gIdleWaiting(false);		// the idle task is in its wait (for the watchdog)
 void									(*gHostStallReportHook)(void) = nil;
 static Boolean							gStopRequested = false;
 Boolean									gHostTasksStopping = false;
@@ -558,7 +560,11 @@ HostIdleTask()
 			fprintf(stderr, "[idle] kernel waits for %s in %lld us\n", what, ticks < 0 ? -1LL : ticks * 1250 / 4608);
 		}
 		if (haveDeadline)
+		{
+			gIdleWaiting.store(true);
 			HostSleepUntil(&deadline);
+			gIdleWaiting.store(false);
+		}
 		else if (!gSchedule && !gWantDeferred)
 		{
 			fprintf(stderr, "[host] idle with nothing to wait for: stopping\n");
@@ -695,6 +701,29 @@ HostTaskBusy()
 }
 
 
+Boolean
+HostWatchLook(HostWatch* watch, unsigned long handovers, ULong activity, Boolean idle, Boolean off, long seconds)
+{
+	if (handovers != watch->fHandovers)
+	{
+		watch->fHandovers = handovers;
+		watch->fActivity = activity;
+		watch->fQuiet = 0;
+		watch->fTold = false;
+		return false;
+	}
+	if (off || (idle && activity == watch->fActivity))
+	{
+		watch->fQuiet = 0;
+		return false;
+	}
+	if (++watch->fQuiet < seconds || watch->fTold)
+		return false;
+	watch->fTold = true;
+	return true;
+}
+
+
 static void
 WatchdogMain(long seconds)
 {
@@ -703,25 +732,17 @@ WatchdogMain(long seconds)
 #elif defined(__APPLE__)
 	pthread_setname_np("nt-watchdog");
 #endif
-	unsigned long was = gHandovers.load();
-	long quiet = 0;
-	Boolean told = false;
+	static const bool restsToo = getenv("NEWTON_TRACE_IDLE") != nullptr;
+	HostWatch watch = { gHandovers.load(), HostUserActivity(), 0, false };
 	while (!gStopRequested)
 	{
 		std::this_thread::sleep_for(std::chrono::seconds(1));
-		unsigned long now = gHandovers.load();
-		if (now != was)
-		{
-			was = now;
-			quiet = 0;
-			told = false;
-			continue;
-		}
-		if (++quiet >= seconds && !told)
-		{
-			told = true;
-			ReportTheStall(quiet);
-		}
+		// (the handovers read first: what the user does after that is
+		// answered by a later one)
+		unsigned long handovers = gHandovers.load();
+		if (HostWatchLook(&watch, handovers, HostUserActivity(), gIdleWaiting.load() && !restsToo,
+						  HostPowerAsleep() && !restsToo, seconds))
+			ReportTheStall(watch.fQuiet);
 	}
 }
 

@@ -12,7 +12,9 @@ OUT/ then holds
     english-words.bin            the word chooser's counts (src/recognition/data)
     run.sh                       what AppLoad starts: newton on the internal
                                  store /home/root/newton-data/internal.store,
-                                 its output appended to newton.log beside it,
+                                 its output appended to newton.log beside it
+                                 (cut to its newest 1 MB when over 2 MB; the
+                                 window's tracing with a file `trace` there),
                                  the pen recorded to pen-<stamp>.log and the
                                  store as it was copied to store-<stamp>.store
                                  (the last ten kept) at each start
@@ -55,7 +57,12 @@ cd "$(dirname "$0")"
 DATA=/home/root/newton-data/$(basename "$PWD")     # one store per app: each display size calibrates its own pen
 mkdir -p "$DATA/printed"
 STAMP=$(date +%Y%m%d-%H%M%S)
-echo "--- $(date) newton starting, pid $$" >> "$DATA/newton.log"
+# over 2 MB the log keeps its newest 1 MB, from a whole line on
+LOG="$DATA/newton.log"
+if [ "$(wc -c 2> /dev/null < "$LOG" || echo 0)" -gt 2097152 ]; then
+    tail -c 1048576 "$LOG" | sed 1d > "$LOG.new" && mv "$LOG.new" "$LOG"
+fi
+echo "--- $(date) newton starting, pid $$" >> "$LOG"
 # the store as it was before this session, beside its pen log, so that the
 # session can be replayed over it exactly (src/host/demo/penreplay.ns); the
 # last ten kept
@@ -64,12 +71,14 @@ if [ -f "$DATA/internal.store" ]; then
     [ -f "$DATA/internal.store.host" ] && cp "$DATA/internal.store.host" "$DATA/store-$STAMP.store.host"
     ls -1r "$DATA"/store-*.store | tail -n +11 | while read old; do rm -f "$old" "$old.host"; done
 fi
-# the window's tracing and snapshots (kill -USR2 <pid> writes $DATA/panel-N.pgm)
-export NEWTON_RM_TRACE=1 NEWTON_RM_SNAPDIR="$DATA" NEWTON_RM_PENLOG="$DATA/pen-$STAMP.log"
+# snapshots (kill -USR2 <pid> writes $DATA/panel-N.pgm) and the pen log; the
+# window's tracing, most of the log's lines, only with a file $DATA/trace there
+[ -f "$DATA/trace" ] && export NEWTON_RM_TRACE=1
+export NEWTON_RM_SNAPDIR="$DATA" NEWTON_RM_PENLOG="$DATA/pen-$STAMP.log"
 # a test script left in $DATA runs at boot (docs/host-remarkable.md)
 [ -f "$DATA/script.ns" ] && set -- --script "$DATA/script.ns" "$@"
 exec ./newton --objects romsrc-objects.bin --display {display}{scale} --store "$DATA/internal.store" \\
-    --print-dir "$DATA/printed" "$@" >> "$DATA/newton.log" 2>&1
+    --print-dir "$DATA/printed" "$@" >> "$LOG" 2>&1
 """
 
 # --direct's first lines: whichever way the Screen page of Prefs says
