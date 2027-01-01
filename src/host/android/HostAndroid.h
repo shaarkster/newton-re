@@ -38,6 +38,12 @@ void	HostAndroidPaused(bool paused);
 bool	HostAndroidHasMicrophone(void);
 bool	HostAndroidMayRecord(void);
 void	HostAndroidAskToRecord(void);
+#if NEWTON_DICTATION
+// dictation (HostSpeech.cpp)
+void	HostSpeechAway(bool away);
+void	HostSpeechToggle(void);		// over the cable: `adb shell input keyevent 203` (BUTTON_16)
+void	HostSpeechStart(const char* filesDir);
+#endif
 
 // the tablet's battery, as the system tells it: given to power/host/HostBattery.h as its source
 struct HostBatteryReading;

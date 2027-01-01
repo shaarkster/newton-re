@@ -1,0 +1,156 @@
+// Dictation's Newton side (host/HostDictationNewton.cpp), fed made-up phrases
+// with HostDictationSay: typed at the caret with right spaces, into two fields
+// and a note's paragraph, kept with a message while there is no caret, nothing
+// into a password line, a selection treated as the keyboard treats it.  Ctest host.NewtonDictation
+// (built with NEWTON_DICTATION; NEWTON_DICTATION_TEST names the log's folder).
+
+HostInclude("common.ns");			// waitFor, walkSetup
+
+diSlip := nil;
+diMessages := 0;
+diStep := 0;
+
+diCheck := func(what, ok, seen) begin
+	Print("dictation: " & what & (if ok then ": ok" else ": FAILED, " & SPrintObject(seen)));
+end;
+
+diLine := func(role) begin
+	local found;
+	foreach child in diSlip:ChildViewFrames() do if child.role = role then found := child.entryLine;
+	found;
+end;
+
+diText := func(role) (call diLine with (role)).text;
+
+// the text typed into the field, as it should be; then andThen
+diExpect := func(what, role, text, andThen)
+	call waitFor with ("dictation: " & what, func() StrEqual(call diText with (role), text), func() begin
+		call diCheck with (what, StrEqual(call diText with (role), text), call diText with (role));
+		call andThen with ();
+	end, 10);
+
+// after a while in which nothing is to happen (the queue is waiting: nothing to wait on)
+diSettle := func(andThen) begin
+	local since := Ticks();
+	call waitFor with ("dictation: settled", func() Ticks() - since > 90, andThen, 10);
+end;
+
+// with text selected, whatever the keyboard's typing does: the same words as keys, then dictated
+diSelect := func() begin
+	local keys;
+	SetValue(call diLine with ('two), 'text, Clone("Alpha beta"));
+	SetKeyView(call diLine with ('two), 0);
+	SetCaretInfo(call diLine with ('two), {offset: 0, length: 5});
+	PostKeyString(call diLine with ('two), "Zero");
+	call diSettle with (func() begin
+		keys := Clone(call diText with ('two));
+		Print("dictation: the keyboard over a selection gives: " & keys);
+		SetValue(call diLine with ('one), 'text, Clone("Alpha beta"));
+		SetKeyView(call diLine with ('one), 0);
+		SetCaretInfo(call diLine with ('one), {offset: 0, length: 5});
+		HostDictationSay("Zero");
+		call diExpect with ("a selection is treated as by the keyboard", 'one, keys, func() begin
+			diSlip:Close();
+			call diSettle with (diNote);		// (closing passes through the password line)
+		end);
+	end);
+end;
+
+diPassword := func() begin
+	SetKeyView(call diLine with ('secret), 0);
+	HostDictationSay("hidden words");
+	call diSettle with (func() begin
+		call diCheck with ("nothing typed in a password line", not StrFilled(call diText with ('secret)), call diText with ('secret));
+		SetKeyView(call diLine with ('two), StrLen(call diText with ('two)));
+		call diSettle with (func() begin
+			call diCheck with ("and it is not typed afterwards", StrEqual(call diText with ('two), "delta"), call diText with ('two));
+			SetKeyView(call diLine with ('one), 0);
+			call diSelect with ();
+		end);
+	end);
+end;
+
+diNoCaret := func() begin
+	SetKeyView(nil, 0);
+	HostDictationSay("Gamma");
+	call waitFor with ("dictation: the message", func() diMessages = 1, func() begin
+		call diSettle with (func() begin
+			call diCheck with ("one message", diMessages = 1, diMessages);
+			SetKeyView(call diLine with ('one), StrLen(call diText with ('one)));
+			call diExpect with ("typed when the caret is back", 'one, "Alpha beta. Gamma", diPassword);
+		end);
+	end, 10);
+end;
+
+diFields := func() begin
+	diSlip := BuildContext({_proto: @179, viewBounds: {left: 20, top: 150, right: 300, bottom: 400}, viewJustify: 0,	// protoFloatNGo
+		stepChildren: [
+			{_proto: @189, label: "One", viewBounds: {left: 8, top: 20, right: 270, bottom: 50}, viewJustify: 0, role: 'one},
+			{_proto: @189, label: "Two", viewBounds: {left: 8, top: 60, right: 270, bottom: 90}, viewJustify: 0, role: 'two},
+			{_proto: @189, label: "Password", viewBounds: {left: 8, top: 100, right: 270, bottom: 130}, viewJustify: 0,
+			 passwordLine: true, role: 'secret}]});
+	diSlip:Open();
+	GetRoot().Notify := func(level, title, text) begin diMessages := diMessages + 1; Print("dictation: message: " & text); end;
+	SetKeyView(call diLine with ('one), 0);
+	HostDictationSay("Alpha");
+	call diExpect with ("typed into an empty field", 'one, "Alpha", func() begin
+		HostDictationSay("beta.");
+		call diExpect with ("one space between phrases", 'one, "Alpha beta.", func() begin
+			SetKeyView(call diLine with ('two), 0);
+			HostDictationSay("delta");
+			call diExpect with ("the caret moved between phrases", 'two, "delta", diNoCaret);
+		end);
+	end);
+end;
+
+// a new empty note of the Notepad's: a tap for the caret, then two phrases
+diNote := func() begin
+	GetRoot().paperroll:MakeTextNote("Note", true);
+	local para := func() call diFind with (GetRoot().paperroll, "Note");
+	call waitFor with ("dictation: the note", para, func() begin
+		SetKeyView(call para with (), 4);
+		HostDictationSay("one.");
+		HostDictationSay("two.");
+		call waitFor with ("dictation: typed in the note", func() call diFind with (GetRoot().paperroll, "Note one. two."), func() begin
+			call diCheck with ("into a note's paragraph", call diFind with (GetRoot().paperroll, "Note one. two."), "no such paragraph");
+			call diBlank with ((call diFind with (GetRoot().paperroll, "Note one. two.")):Parent());
+		end, 10);
+	end, 20);
+end;
+
+// speech is use of the machine: the time the ROM's idle script sleeps by (seconds unused) starts again
+diAwake := func() begin
+	local since := Ticks();
+	call waitFor with ("dictation: left alone", func() Ticks() - since > 4 * 60, func() begin
+		local before := GetRoot():EventPause(nil);
+		HostDictationSay("Still here.");
+		call waitFor with ("dictation: the last phrase", func() call diFind with (GetRoot().paperroll, "Fresh start. Still here."), func() begin
+			local after := GetRoot():EventPause(nil);
+			call diCheck with ("speech holds off sleep", before >= 2 and after <= 1, [before, after]);
+			Print("dictation: done");
+			HostQuit();
+		end, 10);
+	end, 20);
+end;
+
+// the caret on a blank part of the page: a paragraph of its own, no space before it
+diBlank := func(page) begin
+	SetCaretInfo(page, {x: 20, y: 120});
+	HostDictationSay("Fresh");
+	call waitFor with ("dictation: a new paragraph", func() call diFind with (GetRoot().paperroll, "Fresh"), func() begin
+		HostDictationSay("start.");
+		call waitFor with ("dictation: added to it", func() call diFind with (GetRoot().paperroll, "Fresh start."), func() begin
+			call diCheck with ("on a blank part of the page", call diFind with (GetRoot().paperroll, "Fresh start."), "no such paragraph");
+			call diAwake with ();
+		end, 10);
+	end, 10);
+end;
+
+diFind := func(v, text) begin
+	local found;
+	if BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text) and StrEqual(v.text, text) then found := v;
+	if not found then foreach child in v:ChildViewFrames() do if not found then found := call diFind with (child, text);
+	found;
+end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], diFields);		// "Daniel"

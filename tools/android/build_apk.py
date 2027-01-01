@@ -14,6 +14,8 @@ Inputs:  --lib <libnewton.so>          build/android/host/libnewton.so
          --sdk <dir>                   the Android SDK (default $ANDROID_HOME, else ~/Library/Android/sdk)
          --ndk <dir>                   the NDK, for llvm-strip (default $ANDROID_NDK_HOME, else /opt/homebrew/share/android-ndk)
          --keystore <file>             the signing key (default ~/.android/debug.keystore, made when missing)
+         --manifest <file>             another AndroidManifest.xml (another package name, to lie beside the first)
+         dictation-libs.txt beside --lib, when a build with dictation left one: its speech libraries, packed too
 Output:  the signed, aligned APK; `adb install -r <file.apk>` puts it on a tablet and
          `adb logcat -s newton` shows what the machine prints.
 Needs:   the SDK's build-tools (aapt2, zipalign, apksigner) and platforms/android-28 or later, a JDK
@@ -66,6 +68,7 @@ def main():
     ap.add_argument("--overlay", action="store_true", help="the Viwoods writing overlay while the pen is down (experimental)")
     ap.add_argument("--target-sdk", help="targetSdkVersion in place of the manifest's (30: the fast ink wants it)")
     ap.add_argument("--keystore", default=os.path.expanduser("~/.android/debug.keystore"))
+    ap.add_argument("--manifest", help="another AndroidManifest.xml (another package name, say)")
     args = ap.parse_args()
 
     tools = newest(os.path.join(args.sdk, "build-tools", "*"))
@@ -85,7 +88,7 @@ def main():
         stripped = os.path.join(work, "libnewton.so")
         run(strip[0], "--strip-unneeded", "-o", stripped, args.lib)
         base = os.path.join(work, "base.apk")
-        manifest = os.path.join(HERE, "AndroidManifest.xml")
+        manifest = args.manifest or os.path.join(HERE, "AndroidManifest.xml")
         if args.target_sdk:
             text = open(manifest).read()
             text = text.replace('android:targetSdkVersion="30"', 'android:targetSdkVersion="%s"' % (args.target_sdk or 30))
@@ -103,6 +106,12 @@ def main():
             dst.write(args.words, "assets/english-words.bin")
             for path in reader_files(args.lib, args.inkreader) if args.inkreader is not None else ():
                 dst.write(path, "assets/inkreader-" + os.path.basename(path))
+            # (a build with dictation lists its speech libraries beside it)
+            listed = os.path.join(os.path.dirname(args.lib), "dictation-libs.txt")
+            if os.path.exists(listed):
+                for path in open(listed).read().split("\n"):
+                    if path:
+                        dst.write(path, "lib/%s/%s" % (ABI, os.path.basename(path)))
             if args.overlay:
                 dst.writestr("assets/overlay.flag", "overlay")
             if args.diag:

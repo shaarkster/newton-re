@@ -266,6 +266,16 @@ add_custom_command(
             -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostMyLetters.ns ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
     VERBATIM)
+# host/HostDictation.ns, dictation's button, compiled in the same way
+if(NEWTON_DICTATION)
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/HostDictationSource.cpp
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/HostDictation.ns
+                -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/HostDictationSource.cpp -DNAME=gHostDictationSource
+                -P ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/HostDictation.ns ${CMAKE_SOURCE_DIR}/cmake/EmbedText.cmake
+        VERBATIM)
+endif()
 # host/HostQuickSheet.ns, the quick sheet and the lock screen (the T-Deck
 # Pro's, and the lock screen's notifications and its lock before a sleep on
 # every host),
@@ -361,6 +371,14 @@ if(ANDROID)
     set_target_properties(newton_android PROPERTIES OUTPUT_NAME newton)
     target_link_libraries(newton_android PRIVATE newton_android_main ${ink_reader_library} newt host_debug_web host_views host_window hal_host_sound hal_timers hal_host_serial)
     target_link_options(newton_android PRIVATE -u ANativeActivity_onCreate)
+    if(NEWTON_DICTATION)
+        target_sources(newton_android PRIVATE HostDictation.cpp HostDictationNewton.cpp android/HostSpeech.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDictationSource.cpp)
+        target_link_libraries(newton_android PRIVATE dictation_speech)
+        string(REPLACE ";" "\n" packed "${speech_libraries}")
+        file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/dictation-libs.txt "${packed}\n")
+    else()
+        file(REMOVE ${CMAKE_CURRENT_BINARY_DIR}/dictation-libs.txt)
+    endif()
     target_compile_definitions(newton_android PRIVATE "NEWTON_DEFAULT_OBJECTS=\"${NEWTON_OBJECTS_FILE}\"")
 endif()
 
@@ -1755,6 +1773,49 @@ add_test(NAME host.NewtonInkWords COMMAND newton --display 320x480 --headless 90
 set_tests_properties(host.NewtonInkWords PROPERTIES TIMEOUT 150
                      PASS_REGULAR_EXPRESSION "pauses of 100 ms, ink words: 1.*pauses of 250 ms, ink words: 1.*pauses of 1200 ms, ink words: 4.*inkwords: done"
                      FAIL_REGULAR_EXPRESSION "waited in vain")
+
+# dictation (HostDictation.h)
+if(NEWTON_DICTATION)
+    add_executable(test_HostDictation test_HostDictation.cpp HostDictation.cpp)
+    target_include_directories(test_HostDictation PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME host.Dictation COMMAND test_HostDictation WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    # the Newton's side on this computer, fed made-up phrases (demo/dictation.ns)
+    target_sources(newton PRIVATE HostDictation.cpp HostDictationNewton.cpp ${CMAKE_CURRENT_BINARY_DIR}/HostDictationSource.cpp)
+    add_test(NAME host.NewtonDictation COMMAND ${CMAKE_COMMAND} -E env NEWTON_DICTATION_TEST=${CMAKE_CURRENT_BINARY_DIR}
+             $<TARGET_FILE:newton> --display 320x480 --headless 150 --erase --store ${CMAKE_CURRENT_BINARY_DIR}/dictation.store
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dictation.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(host.NewtonDictation PROPERTIES TIMEOUT 200
+                         PASS_REGULAR_EXPRESSION "dictation: done"
+                         FAIL_REGULAR_EXPRESSION "waited in vain|FAILED|fell over|!!! Exception")
+    # into a text engine's page, as NewtWorks' are (demo/dictationtx.ns)
+    add_test(NAME host.NewtonDictationTX COMMAND ${CMAKE_COMMAND} -E env NEWTON_DICTATION_TEST=${CMAKE_CURRENT_BINARY_DIR}
+             $<TARGET_FILE:newton> --display 320x480 --headless 120 --erase --store ${CMAKE_CURRENT_BINARY_DIR}/dictationtx.store
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dictationtx.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(host.NewtonDictationTX PROPERTIES TIMEOUT 180
+                         PASS_REGULAR_EXPRESSION "dictationtx: done"
+                         FAIL_REGULAR_EXPRESSION "waited in vain|FAILED|fell over|!!! Exception")
+    # its button (demo/dictationbutton.ns): with no room beside Extras, and on a
+    # wider screen with room, over a store set up at the small size first
+    add_test(NAME host.NewtonDictationButton.store COMMAND $<TARGET_FILE:newton> --display 320x480 --headless 100 --erase
+             --store ${CMAKE_CURRENT_BINARY_DIR}/dictationwide.store --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dictationsetup.ns
+             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(host.NewtonDictationButton.store PROPERTIES TIMEOUT 150 FIXTURES_SETUP dictationwide
+                         PASS_REGULAR_EXPRESSION "dictsetup: done")
+    foreach(screen "320x480;;--erase;host.NewtonDictationButton" "438x584;.wide;;dictationwide")
+        list(GET screen 0 size)
+        list(GET screen 1 wide)
+        list(GET screen 2 erase)
+        list(GET screen 3 store)
+        set(name host.NewtonDictationButton${wide})
+        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -E env NEWTON_DICTATION_TEST=${CMAKE_CURRENT_BINARY_DIR}
+                 $<TARGET_FILE:newton> --display ${size} --headless 280 ${erase} --store ${CMAKE_CURRENT_BINARY_DIR}/${store}.store
+                 --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dictationbutton.ns WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 330
+                             PASS_REGULAR_EXPRESSION "dictbutton: done"
+                             FAIL_REGULAR_EXPRESSION "waited in vain|FAILED|fell over|!!! Exception")
+    endforeach()
+    set_tests_properties(host.NewtonDictationButton.wide PROPERTIES FIXTURES_REQUIRED dictationwide)
+endif()
 
 # a session of writing kept in files (HostPenRecord.h), as HostPenReplay reads them
 add_executable(test_HostPenRecord test_HostPenRecord.cpp HostPenRecord.cpp)

@@ -9,6 +9,22 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-31: Dictation on Android
+
+What is said is typed at the caret, with no internet connection: built only with
+`-DNEWTON_DICTATION=ON`, and tried on the Boox (`docs/host-dictation.md`).
+
+- A microphone button at the far left of the button bar, an ear while it listens;
+  put there with the Newton's own `KillStdButtonBar`.
+- One space between what is said and the words on either side; into notes,
+  fields and protoTXView pages (NewtWorks); never into a password line.
+- On the Boox, over about two minutes of talking: a phrase typed 0.65 s after
+  it ends (0.94 at most), 133% of one core while talking, under 0.5% at rest.
+- NOT YET: on the Boox, a Newton that sleeps while it listens and a refused
+  microphone (both are tried on the desktop only).
+- ctests `host.Dictation`, `host.NewtonDictation`, `host.NewtonDictationTX`,
+  `host.NewtonDictationButton`, `.wide`.
+
 ## 2026-12-31: Unsure Words: a dotted line under a word that may be read wrong
 
 Built and tried on the Boox from 2026-12-28 on; off at first, with "Rosetta +

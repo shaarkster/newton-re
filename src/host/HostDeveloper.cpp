@@ -8,6 +8,9 @@
 #include <string.h>
 #include "HostDeveloper.h"
 #include "HostPasswordForm.h"
+#if NEWTON_DICTATION
+#include "RootView.h"
+#endif
 #include "Frames.h"
 #include "ObjectHeap.h"
 #include "Interpreter.h"
@@ -79,6 +82,10 @@ FHostPasswordForm(RefArg /*rcvr*/, RefArg open)
 		gHostPasswordForms++;
 	else if (gHostPasswordForms.load() > 0)
 		gHostPasswordForms--;
+#if NEWTON_DICTATION
+	if (gHostCaretChanged != nil)
+		gHostCaretChanged();		// (dictation: a form that closes leaves the caret where it was)
+#endif
 	return MAKEINT(gHostPasswordForms.load());
 }
 

@@ -1,0 +1,248 @@
+// Dictation's button (host/HostDictation.ns) on the running Newton, with the
+// made-up microphone (HostDictationFake): where it lies, on and off, each way
+// of stopping with its one message, another application, the bar remade,
+// re-spaced, hidden and turned, fast taps, and the bar's own icons still
+// opening.  Ctests host.NewtonDictationButton (320x480: no room, small above
+// Extras) and host.NewtonDictationButton.wide (438x584: beside Extras).
+
+HostInclude("common.ns");			// waitFor, walkSetup
+
+dbSaid := [];
+dbSteps := nil;
+dbSize := nil;
+
+dbCheck := func(what, ok, seen) begin
+	Print("dictbutton: " & what & (if ok then ": ok" else ": FAILED, " & SPrintObject(seen)));
+end;
+
+dbHost := func() GetGlobalVar('|Dictation:host|);
+dbShown := func() (call dbHost with ()).button.shown;
+dbBox := func() (call dbHost with ()).button:GlobalBox();
+
+dbTap := func(box) call tapAt with ((box.left + box.right) div 2, (box.top + box.bottom) div 2);
+
+dbWaitState := func(what, state, andThen)
+	call waitFor with ("dictbutton: " & what, func() HostDictationState() = state and (call dbShown with ()) = state, andThen, 10);
+
+// after a while (for what is not to happen, and for the button's two-second look)
+dbSettle := func(andThen) begin
+	local since := Ticks();
+	call waitFor with ("dictbutton: settled", func() Ticks() - since > 3 * 60, andThen, 20);
+end;
+
+dbSnap := func(name) ScreenSnapshot("dictbutton-" & dbSize & "-" & name & ".pgm");
+
+dbIcon := func(app) begin
+	local found;
+	foreach v in GetRoot().buttons:GetChildIconViews() do
+		if v.target.fentry.app = app then found := v;
+	found;
+end;
+
+// one way of stopping by itself: start with a tap, make it happen, one message with those words
+dbStops := func(what, value, words, next) begin
+	SetLength(dbSaid, 0);
+	call dbTap with (call dbBox with ());
+	call dbWaitState with (what & ": listening", 2, func() begin
+		HostDictationFake(what, value);
+		call dbWaitState with (what & ": stopped", 0, func() begin
+			call dbSettle with (func() begin
+				call dbCheck with (what & ": one message, " & words, Length(dbSaid) = 1 and StrPos(dbSaid[0], words, 0), dbSaid);
+				HostDictationFake(what, if what = 'quiet then 120 else nil);
+				call next with ();
+			end);
+		end);
+	end);
+end;
+
+dbRun := func() begin
+	if Length(dbSteps) = 0 then begin
+		Print("dictbutton: done");
+		HostQuit();
+	end else begin
+		local step := dbSteps[0];
+		RemoveSlot(dbSteps, 0);
+		call step with (dbRun);
+	end;
+end;
+
+dbTurn := func(way, next) begin
+	SetScreenOrientation(way);
+	call dbSettle with (func() begin
+		local bar := GetRoot().buttons:GlobalBox();
+		local box := call dbBox with ();
+		local w := NumberStr(way);
+		Print("dictbutton: turned " & w & ": bar " & bar.left & "," & bar.top & "-" & bar.right & "," & bar.bottom
+			& ", button " & box.left & "," & box.top & "-" & box.right & "," & box.bottom);
+		call dbCheck with ("at the turned bar's start, " & w, box.left = bar.left and box.top = bar.top and box.right > box.left, [bar, box]);
+		call dbSnap with ("turned" & w);
+		call dbTap with (box);
+		call dbWaitState with ("on, turned " & w, 2, func() begin
+			call dbSnap with ("turned" & w & "-on");
+			call dbTap with (call dbBox with ());
+			call dbWaitState with ("off, turned " & w, 0, next);
+		end);
+	end);
+end;
+
+dbStart := func() begin
+	GetRoot().Notify := func(level, title, text) begin AddArraySlot(dbSaid, text); Print("dictbutton: message: " & text); end;
+	dbSize := NumberStr(displayParams.appAreaWidth);
+	dbSteps := [
+		func(next) call waitFor with ("dictbutton: the button", func() call dbHost with () and (call dbHost with ()).button
+				and (call dbBox with ()).right > 0, func() begin
+			local bar := GetRoot().buttons:GlobalBox();
+			local box := call dbBox with ();
+			local gap := ((bar.right - bar.left - 40) mod 40) div 2;
+			Print({bar: bar, button: box, extras: (call dbIcon with ('extrasDrawer)):GlobalBox()});
+			call dbCheck with ("at the bar's far left", box.left = bar.left and box.top = bar.top, box);
+			if gap >= 18 then
+				call dbCheck with ("beside Extras, the whole strip", box.right - box.left = gap and box.bottom = bar.bottom
+					and box.right <= (call dbIcon with ('extrasDrawer)):GlobalBox().left + 1, box)
+			else
+				call dbCheck with ("small, over the corner", box.right - box.left = 18 and box.bottom - box.top = 15, box);
+			call dbSnap with ("off");
+			call next with ();
+		end, 30),
+		func(next) begin							// on and off: no message
+			call dbTap with (call dbBox with ());
+			call dbWaitState with ("on", 2, func() begin
+				call dbSnap with ("on");
+				call dbCheck with ("one stream", HostDictationFake('open, nil) = 1, HostDictationFake('open, nil));
+				call dbTap with (call dbBox with ());
+				call dbWaitState with ("off", 0, func() call dbSettle with (func() begin
+					call dbCheck with ("no message after a tap", Length(dbSaid) = 0, dbSaid);
+					call next with ();
+				end));
+			end);
+		end,
+		func(next) call dbStops with ('away, true, "newton-re was left", next),
+		func(next) call dbStops with ('asleep, true, "went to sleep", next),
+		func(next) call dbStops with ('gone, true, "taken away", next),
+		func(next) call dbStops with ('broken, true, "went wrong", next),
+		func(next) call dbStops with ('quiet, 2, "2 minutes", next),
+		func(next) begin							// on, in another application; the bar remade and re-spaced
+			call dbTap with (call dbBox with ());
+			call dbWaitState with ("on again", 2, func() begin
+				call dbTap with ((call dbIcon with ('cardfile)):GlobalBox());
+				call waitFor with ("dictbutton: Names", func() GetRoot().cardfile.viewCObject, func() call dbSettle with (func() begin
+					call dbCheck with ("listening on in another application", HostDictationState() = 2, HostDictationState());
+					HostDictationSay("Said in Names.");
+					local was := call dbBox with ();
+					local opened := HostDictationFake('opened, nil);
+					GetRoot().buttons:Close();
+					// at once, before the button has looked again: drawn and tapped
+					(call dbHost with ()).button:Dirty();
+					RefreshViews();
+					call dbTap with (was);
+					call dbSettle with (func() begin
+						call dbCheck with ("a tap at the closed bar does nothing", HostDictationState() = 2
+							and HostDictationFake('opened, nil) = opened, [HostDictationState(), HostDictationFake('opened, nil)]);
+						call dbCheck with ("no bar, no button", (call dbBox with ()).right <= (call dbBox with ()).left, call dbBox with ());
+						GetRoot().buttons:Open();
+						call dbSettle with (func() begin
+							call dbCheck with ("back with the bar", (call dbBox with ()).right > 0, call dbBox with ());
+							call dbTap with (call dbBox with ());
+							call dbWaitState with ("a tap on the remade bar's button", 0, next);
+						end);
+					end);
+				end), 20);
+			end);
+		end,
+		func(next) begin							// the Newton's own sleep and wake, while listening
+			SetLength(dbSaid, 0);
+			call dbTap with (call dbBox with ());
+			call dbWaitState with ("on before the sleep", 2, func() begin
+				HostWakeAfter(3000);
+				HostPowerSwitch();
+				call waitFor with ("dictbutton: told after the wake", func() Length(dbSaid) > 0 and (call dbShown with ()) = 0, func() call dbSettle with (func() begin
+					call dbCheck with ("one message after the wake", Length(dbSaid) = 1 and StrPos(dbSaid[0], "went to sleep", 0), dbSaid);
+					GetGlobalVar('|QuickSheet:host|):Unlock();		// (the machine woke to its lock screen)
+					call dbSettle with (next);
+				end), 30);
+			end);
+		end,
+		func(next) begin							// fast taps
+			local i := 0;
+			local tap;
+			tap := func()
+				if i < 50 then begin
+					call dbTap with (call dbBox with ());
+					i := i + 1;
+					AddDelayedCall(tap, nil, 20 + (i mod 7) * 40);
+				end else
+					call dbSettle with (func() begin
+						local state := HostDictationState();
+						call dbCheck with ("after 50 taps the button tells the truth", (call dbShown with ()) = state
+							and HostDictationFake('open, nil) = (if state = 2 then 1 else 0), [state, call dbShown with (), HostDictationFake('open, nil)]);
+						Print("dictbutton: streams opened in all: " & HostDictationFake('opened, nil));
+						if state <> 0 then call dbTap with (call dbBox with ());
+						call dbWaitState with ("off after them", 0, next);
+					end);
+			call tap with ();
+		end,
+		func(next) begin							// the bar's own icons and the round button still answer
+			GetRoot().cardfile:Close();
+			local extras := (call dbIcon with ('extrasDrawer)):GlobalBox();
+			call tapAt with (extras.left + 3, extras.bottom - 8);		// (its left edge, under the button's corner)
+			call waitFor with ("dictbutton: Extras by its left edge", func() GetRoot().extrasDrawer.viewCObject, func() begin
+				call dbCheck with ("Extras opens", GetRoot().extrasDrawer.viewCObject, nil);
+				GetRoot().extrasDrawer:Close();
+				call dbTap with ((call dbIcon with ('iobox)):GlobalBox());
+				call waitFor with ("dictbutton: InOut", func() GetRoot().iobox.viewCObject, func() begin
+					call dbCheck with ("In/Out Box opens", GetRoot().iobox.viewCObject, nil);
+					GetRoot().iobox:Close();
+					call dbTap with (GetRoot().buttons:ChildViewFrames()[Length(GetRoot().buttons:ChildViewFrames()) - 1]:ChildViewFrames()[0]:GlobalBox());
+					call dbSettle with (func() begin
+					call dbCheck with ("no dictation from those taps", HostDictationState() = 0, HostDictationState());
+					call dbSnap with ("overview");
+					call next with ();
+					end);
+				end, 20);
+			end, 20);
+		end,
+		func(next) begin							// two more icons on the bar
+			if GetRoot().overview.viewCObject then GetRoot().overview:Close();
+			local before := Length(GetRoot().buttons:GetChildIconViews());
+			GetRoot().buttons:AddPartEntry('calculator, nil, nil);
+			GetRoot().buttons:AddPartEntry('formulas, nil, nil);
+			call dbSettle with (func() begin
+				local bar := GetRoot().buttons:GlobalBox();
+				local box := call dbBox with ();
+				Print("dictbutton: icons on the bar: " & before & ", then " & Length(GetRoot().buttons:GetChildIconViews()));
+				call dbCheck with ("with two icons added, still at the far left", box.left = bar.left and box.right > box.left, box);
+				call dbTap with (box);
+				call dbWaitState with ("on, with them", 2, func() begin
+					call dbTap with (call dbBox with ());
+					call dbWaitState with ("off, with them", 0, next);
+				end);
+			end);
+		end,
+		func(next) begin							// re-spaced
+			SetUserConfig('buttonBarIconSpacingH, 36);
+			GetRoot().buttons:RedoIcons();
+			call dbSettle with (func() begin
+				local bar := GetRoot().buttons:GlobalBox();
+				local box := call dbBox with ();
+				local gap := ((bar.right - bar.left - 40) mod 36) div 2;
+				call dbCheck with ("placed for the new spacing", box.right - box.left = (if gap >= 18 then gap else 18), [gap, box]);
+				SetUserConfig('buttonBarIconSpacingH, 40);
+				GetRoot().buttons:RedoIcons();
+				call next with ();
+			end);
+		end,
+		func(next) call dbTurn with (1, next),		// turned each way, and back
+		func(next) call dbTurn with (2, next),
+		func(next) call dbTurn with (3, next),
+		func(next) begin
+			SetScreenOrientation(0);
+			call dbSettle with (next);
+		end];
+	call dbRun with ();
+end;
+
+// (the Setup assistant is walked at 320x480 only: a wider screen is given a store set up at that size)
+if displayParams.appAreaWidth <= 320 then
+	call walkSetup with ([2, 0, 45, 34, 14, 37], dbStart)		// "Daniel"
+else
+	call waitFor with ("dictbutton: the Notepad", func() GetRoot().paperroll and GetRoot().paperroll.viewCObject, dbStart, 60);

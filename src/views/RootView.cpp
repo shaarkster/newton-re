@@ -820,6 +820,11 @@ TRootView::SetKeyViewSelection(TView* view, RefArg selection, Boolean pushOld)
 }
 
 
+#if NEWTON_DICTATION
+void	(*gHostCaretChanged)(void) = nil;	// (dictation)
+#endif
+
+
 // ROM 0x001b3c9c CommonSetKeyView__9TRootViewFP5TViewlT2
 // The key view, offset and length stored.  When the view changes: unless
 // hilites are being preserved, a usable old view is told
@@ -840,6 +845,11 @@ TRootView::CommonSetKeyView(TView* view, long offset, long length)
 	fCaretView = view;
 	fCaretOffset = offset;
 	fCaretLength = length;
+#if NEWTON_DICTATION
+	if (gHostCaretChanged != nil)
+		gHostCaretChanged();		// DEVIATION (HOST ONLY): dictation must know of every password line the caret visits, so that
+									// nothing said meanwhile is typed; the hook only reads the views and marks
+#endif
 	if (view != old)
 	{
 		if (!fPreserveHilites && KeyViewUsable(old))

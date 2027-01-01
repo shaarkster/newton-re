@@ -21,6 +21,10 @@
 #include "Screen.h"
 #include <atomic>
 
+#if NEWTON_DICTATION
+void	(*gHostRegisterExtra)(void) = nullptr;	// (dictation: what else is put on the root view, on the newt task)
+#endif
+
 static std::atomic<long>	gAskedRotation(-1);		// the last rotation asked and not yet sent; -1 none
 static std::atomic<bool>	gGlobalReady(false);
 static long					gHomePortrait = -1;		// the portrait orientation the Newton had before it was first turned
@@ -79,6 +83,10 @@ HostInstallOrientationGlobal(void)
 	RefVar hostDisplay(AllocateFrame());
 	SetFrameSlot(hostDisplay, RefVar(Intern((char*) "Turn")), RefVar(MakeCFunction((void*) FHostTurn, 1, nil)));
 	SetFrameSlot(gRootView->fContext, RefVar(Intern((char*) "hostDisplay")), hostDisplay);	// (a 'scpt event's variable is looked for from the root view)
+#if NEWTON_DICTATION
+	if (gHostRegisterExtra != nullptr)
+		gHostRegisterExtra();
+#endif
 	SetFrameSlot(RefVar(gFunctionFrame), RefVar(Intern((char*) "HostDeviceRotation")), RefVar(MakeCFunction((void*) FHostDeviceRotation, 1, nil)));
 	gGlobalReady.store(true);
 }

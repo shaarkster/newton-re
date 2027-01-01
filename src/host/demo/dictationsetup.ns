@@ -1,0 +1,4 @@
+// A store set up at 320x480, for dictation's button on a wider screen
+// (demo/dictationbutton.ns).
+HostInclude("common.ns");			// walkSetup
+call walkSetup with ([2, 0, 45, 34, 14, 37], func() AddDelayedCall(func() begin Print("dictsetup: done"); HostQuit() end, nil, 3000));

@@ -1,0 +1,171 @@
+// Dictation's button (host/HostDictationNewton.cpp): at the far left of the
+// button bar, beside Extras - the "slats" microphone, the "ear" white on black
+// while listening.  A view of the root's, no child of the bar, and nothing of
+// the bar's scripts replaced: packages change its icons, and GetChildIconViews
+// counts its children.  It lies just in front of the bar, so that whatever
+// covers the bar covers it; a bar remade goes to the back again, under it.
+//
+// Where: in what the bar leaves before its first icon, ((length - 40) mod
+// spacing) div 2 (the bar's viewSetupChildrenScript), when that is 18 pixels
+// or more, the tap area all of it; less, small over the corner of the first
+// icon's picture, the tap area no larger, so that Extras still opens.  No bar
+// (a package's KillStdButtonBar, position 'none): no button.  Looked at again
+// at a turn and every two seconds (a new spacing, a bar remade or hidden);
+// redrawn only when something changed.
+
+{
+	button: nil,
+
+	// rows of the pictures, # black
+	kOff: [
+		"....#####....", "...#######...", ".............", ".#.#######.#.", ".#.........#.",
+		".#.#######.#.", ".#.........#.", ".#.#######.#.", ".##.#####.##.", "..##.....##..",
+		"...#######...", "......#......", "...#######..."],
+	kOn: [
+		"...#####........", "..##...##.....#.", ".##.....##.....#", ".#..###..#..#..#",
+		".#.##.##.#...#.#", ".#.#...#.#...#.#", ".#....##.#...#.#", ".#...##.##..#..#",
+		".#...#..#......#", ".##..#.##.....#.", "..#....#........", "..##..##........",
+		"...####........."],
+
+	// the rectangles of a picture's runs of #, its top left at (x, y)
+	Shapes: func(rows, x, y)
+		begin
+			local shapes := [];
+			foreach j, row in rows do begin
+				local i := 0;
+				while i < StrLen(row) do begin
+					if row[i] = $# then begin
+						local k := i;
+						while k < StrLen(row) and row[k] = $# do k := k + 1;
+						AddArraySlot(shapes, MakeRect(x + i, y + j, x + k, y + j + 1));
+						i := k;
+					end else
+						i := i + 1;
+				end;
+			end;
+			shapes;
+		end,
+
+	// ==> the button's bounds in the root's co-ordinates; nil: none
+	Place: func()
+		begin
+			local bar := GetRoot().buttons;
+			local side := displayParams.buttonBarPosition;
+			if side = 'none or not bar or not bar.viewCObject or not Visible(bar) then return nil;
+			local b := OffsetRect(Clone(displayParams.buttonBarBounds), -displayParams.appAreaGlobalLeft, -displayParams.appAreaGlobalTop);
+			local upright := side = 'left or side = 'right;
+			local length := if upright then b.bottom - b.top else b.right - b.left;
+			local spacing := if upright then bar.iconSpacingV else bar.iconSpacingH;
+			if not spacing then spacing := 40;		// (`or` answers true, not the number)
+			local gap := ((length - 40) mod spacing) div 2;
+			if gap < 18 then
+				{left: b.left, top: b.top, right: b.left + 18, bottom: b.top + 15}
+			else if upright then
+				{left: b.left, top: b.top, right: b.right, bottom: b.top + gap}
+			else
+				{left: b.left, top: b.top, right: b.left + gap, bottom: b.bottom};
+		end,
+
+	Draw: func(view)
+		begin
+			local box := view:LocalBox();
+			local on := HostDictationState() = 2;
+			local rows := if on then kOn else kOff;
+			local w := StrLen(rows[0]);
+			local x := box.left + (box.right - box.left - w) div 2;
+			local y := box.top + (box.bottom - box.top - 13) div 2;
+			if box.right <= box.left then return;
+			local bar := GetRoot().buttons;
+			if not bar or not bar.viewCObject then return;		// (closed since the last look)
+			// (the bar is not drawn where a view of the root's lies over it:
+			// its background tiled here, from its own corner as it does)
+			local tile := bar.backgrounds.(displayParams.buttonBarPosition);
+			local size := GraphicSize(tile);
+			local mine := view:GlobalBox();
+			local its := bar:GlobalBox();
+			for i := its.left - mine.left to box.right by size.right do
+				for j := its.top - mine.top to box.bottom by size.bottom do
+					view:CopyBits(tile, i, j, 0);
+			if on then
+				view:DrawShape(MakeRoundRect(x - 1, y - 1, x + w + 1, y + 14, 4), {penSize: 0, fillPattern: 5})
+			else if box.bottom - box.top < 18 then	// (over the first icon's picture: a white edge round it)
+				view:DrawShape(MakeRoundRect(x - 1, y - 1, x + w + 1, y + 14, 4), {penSize: 0, fillPattern: 1});
+			view:DrawShape(:Shapes(rows, x, y), {penSize: 0, fillPattern: if on then 1 else 5});
+		end,
+
+	// just in front of the bar, wherever a remade bar has put itself
+	Order: func()
+		begin
+			local views := GetRoot():ChildViewFrames();
+			local bar := GetRoot().buttons;
+			local at := nil;
+			local mine := nil;
+			foreach i, v in views do begin
+				if v.viewCObject = bar.viewCObject then at := i;
+				if v.viewCObject = button.viewCObject then mine := i;
+			end;
+			if at and mine and mine <> at + 1 then
+				button:MoveBehind(if at + 1 < Length(views) then views[at + 1]);
+		end,
+
+	// the button put where it belongs, drawn again if the state or the place changed
+	Update: func()
+		begin
+			if not button or not button.viewCObject then return;
+			local box := :Place();
+			if box then :Order();
+			if not box then box := {left: 0, top: 0, right: 0, bottom: 0};
+			local now := box.left & "," & box.top & "," & box.right & "," & box.bottom;
+			if not StrEqual(now, button.at) then begin
+				button.at := now;
+				SetValue(button, 'viewBounds, box);
+			end;
+			local state := HostDictationState();
+			if state <> button.shown then begin
+				button.shown := state;
+				button:Dirty();
+				RefreshViews();		// (seen at once on e-paper)
+			end;
+		end,
+
+	Open: func()
+		begin
+			button := BuildContext({
+				viewClass: 74,						// clView
+				viewFlags: 545,					// vVisible, vClipping, vClickable
+				viewFormat: 0,
+				viewJustify: 0,
+				viewBounds: {left: 0, top: 0, right: 0, bottom: 0},
+				owner: self,
+				at: "",
+				shown: 0,
+				viewDrawScript: func() owner:Draw(self),
+				viewClickScript: func(unit)
+					begin
+						InkOffUnHobbled(unit);
+						if owner:Place() then HostDictationTap();		// (nothing once the bar is gone)
+						true;
+					end,
+				viewSetupDoneScript: func() :SetUpIdle(2000),
+				viewIdleScript: func()
+					begin
+						owner:Update();
+						2000;
+					end,
+				ReOrientToScreen: func() owner:Update()
+			});
+			button:Open();
+			:Update();
+		end,
+
+	// opened once the bar is there (the host makes this before the Notepad is)
+	Start: func()
+		begin
+			if GetRoot().buttons and GetRoot().buttons.viewCObject then begin
+				// what waited out a sleep is asked for at the wake, not by the clock
+				RegPowerOn('|Dictation:host|, func(why) HostDictationWake());
+				:Open();
+			end else
+				AddDelayedCall(func(self_) self_:Start(), [self], 1000);
+		end,
+}

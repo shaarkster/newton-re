@@ -1,0 +1,40 @@
+// Dictation into a text engine's page (protoTXView, as NewtWorks' are): typed
+// at the caret, one space between it and the words on either side: at the end,
+// in the middle and at the start.  Ctest host.NewtonDictationTX.
+
+HostInclude("common.ns");			// waitFor, walkSetup
+
+dxView := nil;
+
+dxText := func() dxView:GetRangeData({first: 0, last: dxView:GetCountCharacters()}, 'text);
+
+// the caret put there, the words said, the page's text as it should be
+dxSay := func(what, at, words, expected, next) begin
+	dxView:SetHiliteRange({first: at, last: at}, nil, true);
+	HostDictationSay(words);
+	call waitFor with ("dictationtx: " & what, func() StrEqual(call dxText with (), expected), func() begin
+		local got := call dxText with ();
+		Print("dictationtx: " & what & (if StrEqual(got, expected) then ": ok" else ": FAILED, \"" & got & "\""));
+		call next with ();
+	end, 10);
+end;
+
+dxRun := func() begin
+	dxView := AddView(GetRoot(), {
+		_proto: @826,						// protoTXView
+		viewFlags: 0x0A01,					// visible, clickable, gestures
+		viewBounds: {left: 20, top: 150, right: 300, bottom: 300},
+		viewFormat: 0x151,					// white fill, a one-pixel frame
+		viewFont: 0x2800});					// espy 10
+	dxView:SetGeometry(nil, 280, 0x7fff, {left: 0, top: 0, right: 0, bottom: 0});
+	dxView:Dirty();
+	call dxSay with ("into an empty page", 0, "This is short.", "This is short.", func()
+	call dxSay with ("one space at the end", 14, "And more.", "This is short. And more.", func()
+	call dxSay with ("in the middle", 4, "one", "This one is short. And more.", func()
+	call dxSay with ("a space after, at the start", 0, "So.", "So. This one is short. And more.", func() begin
+		Print("dictationtx: done");
+		HostQuit();
+	end))));
+end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], dxRun);		// "Daniel"

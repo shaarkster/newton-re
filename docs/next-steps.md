@@ -221,6 +221,13 @@ AppLoad.  Why, what exists, the firmware catch and the steps:
 `docs/host-remarkable.md`, "A Newton icon in xochitl's sidebar".  Waiting
 on the tablet being connected (read-only look first; ask before installing).
 
+### Left of dictation (2026-12-31, `docs/host-dictation.md`)
+
+- On the Boox, a Newton that sleeps while it listens, and a refused microphone,
+  are untried (the desktop tests have both).
+- No way in when a package hides the button bar.
+- The model stays in memory (about 320 MB) until the app ends.
+
 ### The Boox's handwriting engine (2026-12-12, branch boox_myscript)
 
 Works (`docs/recognition/boox-reader.md`).  Open:

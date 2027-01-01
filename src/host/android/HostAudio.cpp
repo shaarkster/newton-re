@@ -58,6 +58,9 @@
 
 #include "HostAudio.h"
 #include "HostAndroid.h"
+#if NEWTON_DICTATION
+#include "../HostDictation.h"
+#endif
 #include "AutoLevel.h"
 #include "NoiseCleaner.h"
 
@@ -424,6 +427,14 @@ MicThread(void*)
 		}
 		if (in == nil && !failed)
 		{
+#if NEWTON_DICTATION
+			if (!DictationMicTake(kMicRecorder))
+			{
+				DictationTell(kWhyNoRecording);		// (dictation began first: silence)
+				failed = true;
+			}
+			else
+#endif
 			if (HostAndroidMayRecord())
 			{
 				in = OpenInput(gMicRate);
@@ -453,6 +464,9 @@ MicThread(void*)
 			gMicHeard.load(), gMicDropped.load(), gMicMissing.load(), gMicPeak.load(),
 			sqrt(gMicSquares / (gMicHanded > 0 ? gMicHanded : 1)), sqrt(gMicLevelSquares / (gMicHanded > 0 ? gMicHanded : 1)), gMicLevel.fGain, gMicCleaner.Noise());
 	}
+#if NEWTON_DICTATION
+	DictationMicGive(kMicRecorder);		// (only now: the stream is closed)
+#endif
 	return nil;
 }
 

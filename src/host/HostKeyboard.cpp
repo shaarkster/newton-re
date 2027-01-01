@@ -32,6 +32,9 @@ static HostKey			gHostKeys[kHostKeyQueueSize];
 static std::atomic<long>	gHostKeyHead(0);		// the next to send
 static std::atomic<long>	gHostKeyTail(0);		// the next to fill
 static std::atomic<bool>	gHostQuit(false);
+#if NEWTON_DICTATION
+void	(*gHostExtraSend)(void) = nullptr;	// (dictation: what else is sent at each kick)
+#endif
 static THostKick			gHostKeyboardKick;		// the task woken: a key, a package, a turn, the quit
 
 
@@ -198,6 +201,10 @@ HostKeyboardToolTask(void)
 			HostKeyboardSendKeys(&newtPort);
 			HostSendQueuedPackages();		// (a package dropped onto the window)
 			HostSendAskedOrientation();		// (the device turned: host/HostOrientation.h)
+#if NEWTON_DICTATION
+			if (gHostExtraSend != nullptr)
+				gHostExtraSend();
+#endif
 			gHostKeyboardKick.Wait(gHostTimeLimit != 0 ? 1 * kSeconds : kNoTimeout);	// (--limit: looked at once a second)
 		}
 	}

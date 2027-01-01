@@ -215,4 +215,8 @@ extern void	(*gDrawSplashScreenProc)(void);
 // window)
 TView*	GetCaretClipView(TView* view);		// ROM 0x001b4f04 GetCaretClipView__FP5TView
 
+#if NEWTON_DICTATION
+extern void	(*gHostCaretChanged)(void);		// HOST ONLY (dictation): told when the key view is set
+#endif
+
 #endif	/* __ROOTVIEW_H */

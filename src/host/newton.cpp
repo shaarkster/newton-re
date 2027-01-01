@@ -219,6 +219,14 @@
 #include "HostMailKey.h"
 #include "HostPackages.h"
 #include "HostOrientation.h"
+#if NEWTON_DICTATION && !defined(__ANDROID__)
+#include "HostDictation.h"
+extern void	(*gHostRegisterExtra)(void);	// (HostOrientation.cpp)
+extern void	(*gHostExtraSend)(void);		// (HostKeyboard.cpp)
+void	RegisterHostDictation(void);		// (HostDictationNewton.cpp)
+void	HostSendDictation(void);
+void	HostDictationFakeListener(void);
+#endif
 #include "HostSettings.h"
 #include "HostQuickSheet.h"
 #include "HostDeveloper.h"
@@ -805,6 +813,10 @@ HeadlessTimer(void)
 			break;
 		HostSendQueuedPackages();
 		HostSendAskedOrientation();
+#if NEWTON_DICTATION && !defined(__ANDROID__)
+		if (gHostExtraSend != nullptr)
+			gHostExtraSend();
+#endif
 		Sleep(100 * kMilliseconds);
 	}
 	NSProfilerFinish();				// (NEWTON_NS_PROFILE's report, written while a task can still read the heap)
@@ -1189,6 +1201,17 @@ RunMachine(void)
 int
 main(int argc, char** argv)
 {
+#if NEWTON_DICTATION && !defined(__ANDROID__)
+	// this computer has no listening: the Newton's side of dictation only, for its test
+	// (demo/dictation.ns), and only when asked for: the log's folder
+	if (const char* dictation = getenv("NEWTON_DICTATION_TEST"))
+	{
+		DictationFiles(dictation);
+		gHostRegisterExtra = RegisterHostDictation;
+		gHostExtraSend = HostSendDictation;
+		HostDictationFakeListener();
+	}
+#endif
 #if NEWTON_NS64
 	fprintf(stderr, "[host] newton64: the 64-bit NewtonScript flavour - 62-bit integers, 32-bit formats (docs/frames/64bit.md)\n");
 #endif

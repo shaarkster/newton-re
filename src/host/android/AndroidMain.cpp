@@ -194,9 +194,15 @@ OnCommand(android_app* app, int32_t command)
 		HostAndroidSetWindow(nullptr);
 		break;
 	case APP_CMD_PAUSE:
+#if NEWTON_DICTATION
+		HostSpeechAway(true);
+#endif
 		HostAndroidPaused(true);
 		break;
 	case APP_CMD_RESUME:
+#if NEWTON_DICTATION
+		HostSpeechAway(false);
+#endif
 		HostAndroidPaused(false);
 		break;
 	case APP_CMD_DESTROY:
@@ -210,6 +216,14 @@ static int32_t
 OnInput(android_app* app, AInputEvent* event)
 {
 	(void) app;
+#if NEWTON_DICTATION
+	if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY && AKeyEvent_getKeyCode(event) == AKEYCODE_BUTTON_16)	// (no keyboard has it)
+	{
+		if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP)
+			HostSpeechToggle();
+		return 1;
+	}
+#endif
 	return HostAndroidInput(event);
 }
 
@@ -268,6 +282,9 @@ android_main(android_app* app)
 	}
 	TakeLetters(app->activity->externalDataPath, dir + "/Internal.store.letters");
 	HostAndroidSetActive(true);
+#if NEWTON_DICTATION
+	HostSpeechStart(dir.c_str());
+#endif
 
 	static MachineArgs machine;
 	machine.args = { "newton", "--objects", objects, "--store", dir + "/Internal.store" };
