@@ -48,10 +48,10 @@ the way are all in `docs/work-log.md`.
 - **The reMarkable Paper Pro** runs newton from AppLoad at 2x
   (`docs/host-remarkable.md`); on the Paper Pro Move newton drives the panel
   itself, without ghosts, and the tablet sleeps when the Newton does
-  (2026-12-17: "The panel without AppLoad"; `docs/host-lock-screen.md`, "Sleep").  Open there: the front light stays on while the Move sleeps (seen by the owner, 2026-12-17: newton should turn it off on sleeping and back on waking); ink latency (the
-  reconstructed inker's ~50 ms cadence; a video from the owner for the
-  panel's share), and the HiDPI shadow
-  (`docs/host-hidpi.md`) - the owner to decide before any of it is built.
+  (2026-12-17: "The panel without AppLoad"; `docs/host-lock-screen.md`, "Sleep").  Open there:
+  the front light stays on while the Move sleeps (seen by the owner,
+  2026-12-17: newton should turn it off on sleeping and back on waking), and
+  the HiDPI shadow (`docs/host-hidpi.md`) - the owner to decide before any of it is built.
 
 ## In progress
 
@@ -127,8 +127,6 @@ changed rectangles sent.  A Notepad redraw at 810x1080 on the tablet 33 ms
 `demo/redrawbench.ns` (raise `rbRounds` to 10000 for steady numbers on
 Windows) and profile with `tools/host/profile.py --walk`, or on the tablet
 with `tools/remarkable/rmsample.c` (`tools/remarkable/README.md`).  Left:
-- the pen's latency on the tablet: about 50 ms a stroke, the
-  reconstructed inker's own pace, not the drawing;
 - the window's `PaintRect` (a pixel at a time at the scale) and the
   display driver's gray conversion (18% of a redraw on the A53);
 - `host.NewtonAlignPen.restart` fails in a RelWithDebInfo build (on main
@@ -203,15 +201,6 @@ button bar's arrow): `docs/work-log.md`, 2026-12-04 to 2026-12-31.  Left:
   Move, with the Marker or a finger (software 3.29.1.0); the cause is not
   known.
 
-### Four ctests that fail on main under Linux (seen 2026-12-04)
-
-Run alone, on main (758d4e62) as on hwr_changes, with the same Linux
-build: `packages.PackageManager` (a segfault before any output),
-`host.NewtonPhoneCall`, `host.NewtonHostPrinter` (so `.check` does not
-run) and `host.NewtonROMFreeFidelity` ("every difference accounted for"
-not printed).  Not yet looked into.  Under `-j16`, `host.ROMSourceRoundTrip`
-and `tools.ReplayMetrics` can also time out; alone they pass.
-
 ### A Newton icon in the reMarkable's sidebar (planned, 2026-12-04)
 
 Owner asked for it: a QMLDiff patch for qt-resource-rebuilder that puts a
@@ -273,18 +262,6 @@ made a documented tool in `tools/newton-rom/analysis/` (it is scratch work
 now, against the project rule).  Where a
 written word must be kept for a test, it is not the user's own.
 
-### Tests that fail on main (2026-11-29, Linux, clang 18)
-
-- `host.NewtonHostPrinter` ("card: the Names file: waited in vain") and
-  `host.NewtonROMFreeFidelity` (Names: 12270 pixels not explained) fail on
-  758d4e62 (the card items), which is suspected: the printer test passes on
-  its parent; the fidelity test was not run there.  Nothing was traced.
-- `host.NewtonPhoneCall`: the second call never becomes active, on 758d4e62
-  and its parent.
-- `packages.PackageManager` crashes in `TestPackagePipe` on 758d4e62 and passes on
-  its parent (Release builds; see below).
-- `host.ROMSourceRoundTrip` took 278 s of its 300 alone, and timed out beside others.
-
 ### Faster ctests (proposed 2026-12-11, for a branch of its own)
 
 A full `ctest -j6` on Linux is about 30 minutes (70 of test time); the
@@ -334,15 +311,6 @@ lock screen, as the T-Deck Pro's does); what the radios cost while locked
 (the WiFi off, the GPS off while nobody wants a fix); the LoRa radio's lines
 while it is unpowered (off draws 8-10 mA more than on); the keyboard light
 on a timeout; `POF` after each panel refresh.
-
-### A test that passes without running
-
-`packages.PackageManager` prints "all passed" without running most of its
-scenarios: `ROMAt(kSetup)` now reads the romsrc objects' copy of the
-extension rather than the real package, `TestPackagePipe` throws an
-unhandled pipe exception, the world warm-reboots and main carries on.
-The scenarios want a package of their own (a fixture), and the test a
-failure it cannot pass over.
 
 ### What the uncited ROM is (2026-10-01, "other" worked down)
 
