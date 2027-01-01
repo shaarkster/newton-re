@@ -46,9 +46,6 @@ dockNCXOnce := func(andThen) begin
 		func() dockNCXApp.theEndpoint and dockNCXApp.theEndpoint.connected,
 		func() begin
 			Print("dock-ncx: connected");
-			// the keep-alive, which it would send after five idle seconds:
-			// ncx.py speaks when it has come
-			dockNCXApp.theEndpoint:WriteCommand("helo", nil, nil);
 			call waitFor with ("dock-ncx: the end",
 				func() not (dockNCXApp.theEndpoint or dockNCXApp.startingConnection),
 				func() begin

@@ -14,6 +14,12 @@
 #include "CommErrors.h"
 #include "HostSockets.h"
 #include "SerialOptions.h"
+#include <string.h>
+
+
+// what every command of the desktop connection begins with
+static const char kDockCommandStart[] = "newtdock";
+#define kDockCommandStartSize	8
 
 
 // a big-endian halfword and word out of an option's data
@@ -56,6 +62,8 @@ THostTCPTool::THostTCPTool(ULong serviceId)
 	fTransport = kInetTransportTCP;
 	fConnecting = false;
 	fListening = false;
+	fSentAny = false;
+	fIsDock = false;
 	fGetBuffer = nil;
 	fGetCount = 0;
 	fGetThreshold = -1;
@@ -178,6 +186,7 @@ THostTCPTool::ProcessOptionStart(TOption* theOption, ULong label, ULong opcode)
 void
 THostTCPTool::ConnectStart()
 {
+	fSentAny = fIsDock = false;
 	int result = HostTCPConnect(fRemoteAddress, fRemotePort, &fSocket);
 	if (result != kHostSocketOK)
 	{
@@ -212,6 +221,7 @@ THostTCPTool::PollConnect()
 void
 THostTCPTool::ListenStart()
 {
+	fSentAny = fIsDock = false;
 	uint16_t port = fLocalPort;
 	int result = HostTCPListen(0, &port, &fListener);
 	if (result != kHostSocketOK)
@@ -276,6 +286,12 @@ THostTCPTool::PutBytes(CBufferList* clientBuffer)
 	}
 	fPutSize = clientBuffer->Getn(fPutBytes, size);
 	fPutDone = 0;
+	// The desktop connection is known by what the Newton sends first.
+	if (!fSentAny && fPutSize > 0)
+	{
+		fSentAny = true;
+		fIsDock = fPutSize >= kDockCommandStartSize && memcmp(fPutBytes, kDockCommandStart, kDockCommandStartSize) == 0;
+	}
 	PollPut();
 }
 
@@ -355,17 +371,44 @@ THostTCPTool::GetBytesImmediate(CBufferList* clientBuffer, Size threshold)
 }
 
 
+// How many of the next size bytes (no more than kHostTCPReadSize) to take in
+// one go.  On the desktop connection, those before the next command: the
+// docker, idle, asks only the socket whether the desktop has spoken ('sbav), so
+// a command read into its pipe along with the one before would sit there unseen.
+// (The same text within a command's data only splits a read, as does the start
+// of it at the end of what has come.)
+size_t
+THostTCPTool::BytesToNextCommand(size_t size)
+{
+	UByte bytes[kHostTCPReadSize];
+	size_t got;
+	if (HostSocketPeek(fSocket, bytes, size, &got) != kHostSocketOK)
+		return size;		// (the receive will say why)
+	// (never at 0: that is the command being read)
+	for (size_t i = 1; i < got; i++)
+	{
+		size_t n = got - i < kDockCommandStartSize ? got - i : kDockCommandStartSize;
+		if (memcmp(bytes + i, kDockCommandStart, n) == 0)
+			return i;
+	}
+	return size;
+}
+
+
 void
 THostTCPTool::PollGet()
 {
-	UByte bytes[1024];
+	UByte bytes[kHostTCPReadSize];
 	for ( ; ; )
 	{
 		Size room = fGetBuffer->GetSize() - fGetBuffer->Position();
 		if (room <= 0 || (fGetThreshold > 0 && fGetCount >= fGetThreshold))
 			break;
+		size_t want = room < (Size) sizeof(bytes) ? room : sizeof(bytes);
+		if (fIsDock)
+			want = BytesToNextCommand(want);
 		size_t got;
-		int result = HostSocketReceive(fSocket, bytes, room < (Size) sizeof(bytes) ? room : sizeof(bytes), &got);
+		int result = HostSocketReceive(fSocket, bytes, want, &got);
 		if (result == kHostSocketWouldBlock)
 			return;
 		if (result != kHostSocketOK)

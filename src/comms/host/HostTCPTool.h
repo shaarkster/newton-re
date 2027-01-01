@@ -32,7 +32,11 @@
 				'ilid  the link id, a long, -1 by default (accepted; the
 				       host's link is always up)
 
-				and, as the serial tools do:
+				On the desktop connection (the client's first bytes are "newtdock") a read
+	stops before the next command the desktop sent, so that it is still in the
+	socket, and seen by 'sbav, when the command before has been answered.
+
+	and, as the serial tools do:
 
 				'sbav  the bytes that have come and not been read, a ULong
 				       (SerialOptions.h; read only)
@@ -62,6 +66,9 @@
 
 // how often the tool looks at its socket
 #define kHostTCPPollInterval		(10 * kMilliseconds)
+
+// the most it reads from the socket at once
+#define kHostTCPReadSize			1024
 
 
 class THostTCPTool : public TCommTool
@@ -97,6 +104,7 @@ protected:
 	void				PollAccept();
 	void				PollPut();
 	void				PollGet();
+	size_t				BytesToNextCommand(size_t size);
 	void				PeerClosed();
 	static Boolean		CloseSocketProc(void* tool);
 
@@ -108,6 +116,8 @@ protected:
 	ULong				fTransport;
 	Boolean				fConnecting;		// a connect waiting for the host
 	Boolean				fListening;			// a listen waiting for a caller
+	Boolean				fSentAny;			// the client has put something
+	Boolean				fIsDock;			// and it began a Dock command
 
 	CBufferList*		fGetBuffer;			// the get in hand (nil: none)
 	Size				fGetCount;			// what it has had so far

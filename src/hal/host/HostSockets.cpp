@@ -302,8 +302,8 @@ HostSocketSend(int handle, const void* data, size_t size, size_t* count)
 }
 
 
-int
-HostSocketReceive(int handle, void* data, size_t size, size_t* count)
+static int
+Receive(int handle, void* data, size_t size, size_t* count, int flags)
 {
 	*count = 0;
 	HostSocket s = SocketOf(handle);
@@ -311,7 +311,7 @@ HostSocketReceive(int handle, void* data, size_t size, size_t* count)
 		return kHostSocketError;
 	if (size == 0)
 		return kHostSocketOK;
-	int n = recv(s, (char*) data, (int) size, 0);
+	int n = recv(s, (char*) data, (int) size, flags);
 	if (n == SOCKET_ERROR)
 	{
 		int error = LAST_ERROR();
@@ -323,6 +323,20 @@ HostSocketReceive(int handle, void* data, size_t size, size_t* count)
 		return kHostSocketClosed;
 	*count = n;
 	return kHostSocketOK;
+}
+
+
+int
+HostSocketReceive(int handle, void* data, size_t size, size_t* count)
+{
+	return Receive(handle, data, size, count, 0);
+}
+
+
+int
+HostSocketPeek(int handle, void* data, size_t size, size_t* count)
+{
+	return Receive(handle, data, size, count, MSG_PEEK);
 }
 
 

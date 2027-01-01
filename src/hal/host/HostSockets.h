@@ -64,6 +64,9 @@ int		HostTCPAccept(int listener, int* handle, uint32_t* address, uint16_t* port)
 int		HostSocketSend(int handle, const void* data, size_t size, size_t* count);
 int		HostSocketReceive(int handle, void* data, size_t size, size_t* count);
 
+// The same bytes, left in the socket for the next receive.
+int		HostSocketPeek(int handle, void* data, size_t size, size_t* count);
+
 // How many bytes have come and can be received without waiting.
 int		HostSocketAvailable(int handle, size_t* count);
 

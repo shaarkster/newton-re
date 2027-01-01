@@ -75,12 +75,26 @@ class NCXSession(DockSession):
             if cmd != b"helo":          # (the Newton's keep-alive)
                 return cmd, data
 
-    def ok(self, cmd, data=b""):
-        """A command answered by 'dres' 0."""
-        self.write_command(cmd, data)
+    def write_joined(self, *commands):
+        """Commands (each a name and its data) sent in one piece, as a
+        desktop's TCP may send them: the Newton must take them one by one."""
+        link, frames = self.link, []
+        self.link = argparse.Namespace(send=frames.append)
+        for cmd, data in commands:
+            self.write_command(cmd, data)
+        self.link = link
+        link.send(b"".join(frames))
+
+    def dres(self, cmd):
+        """The 'dres' 0 that answers the command sent."""
         result = struct.unpack(">i", self.expect(b"dres")[:4])[0]
         if result != 0:
             raise RuntimeError("%s: the Newton says %d" % (cmd.decode(), result))
+
+    def ok(self, cmd, data=b""):
+        """A command answered by 'dres' 0."""
+        self.write_command(cmd, data)
+        self.dres(cmd)
 
     def call(self, function, *args):
         self.write_command(b"cgfn", nsof.encode({Symbol("function"): Symbol(function), Symbol("args"): list(args)}))
@@ -107,14 +121,11 @@ class NCXSession(DockSession):
         key = newtondes.char_to_key("")
         if newtondes.decode_nonce(key, struct.unpack(">2I", self.expect(b"pass")[:8])) != challenge:
             raise RuntimeError("the Newton's password is not ours")
-        self.write_command(b"pass", struct.pack(">2I", *newtondes.encode_nonce(key, theirs)))
-        # (a session of kind 0: no 'dres' to the password.  A command on its
-        # heels would be read with it into the docker's pipe, where the idling
-        # Newton does not look - BytesAvailable asks the tool alone - so its
-        # keep-alive is waited for, which the demo sends once it is connected.)
-        while super().read_command()[0] != b"helo":
-            pass
-        self.write_command(b"gsto")
+        # (a session of kind 0: no 'dres' to the password, and a command on its
+        # heels.  The idling Newton looks for what has come at the TCP tool
+        # alone, so the tool must not have handed 'gsto' over with 'pass'.)
+        self.write_joined((b"pass", struct.pack(">2I", *newtondes.encode_nonce(key, theirs))),
+                          (b"gsto", b""))
         store = nsof.decode(self.expect(b"stor"))[0]
         check(True, "the idling Newton heard the desktop")
         self.ok(b"ssyn")
@@ -133,8 +144,9 @@ class NCXSession(DockSession):
     def backup(self, since):
         """==> the entries sent, by id, and the ids of those that have not
         changed (None: the soup has not, 'ndir')."""
-        self.set_soup()
-        self.since(since)
+        self.write_joined((b"ssou", (SOUP + "\0").encode("utf-16-be")), (b"stme", struct.pack(">I", since)))
+        self.dres(b"ssou")
+        self.expect(b"time")
         self.write_command(b"bksp", struct.pack(">I", 0x7fffffff))
         entries, ids, base = {}, set(), 0
         while True:
