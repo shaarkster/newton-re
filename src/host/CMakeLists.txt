@@ -632,6 +632,16 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
     set_tests_properties(host.NewtonDockSession.romBugs PROPERTIES TIMEOUT 240 ENVIRONMENT NEWTON_ROM_BUGS=1 PASS_REGULAR_EXPRESSION "the Newton speaks protocol 11.*the Newton knows the password.*docked.*stores: Internal.*the default store is Internal.*soups on Internal, the System soup among them.*the System soup made current: 0.*the System soup.s info.*added entry.*the new one among them.*reads .written by dock.py.*after .cent. it reads .changed by dock.py.*a 1.x entry added as [0-9].*entries all right.*soup .dock.py test. made: 0.*the backup sent ids ..0, -2, -32768...*the soup sent entries .0, 1, 2..*backup all right.*.test. echoed b.echo.*after a stray b.newtdockrtst.*classes in the inheritance: .*Max.3, 7. called on the Newton: 7.*the system patches: 0 bytes.*${DOCK_SESSION_END}")
+    # the desktop connection over TCP, to a stand-in for NCX (tools/dock/ncx.py):
+    # the desktop speaking first, two backups with changes between them, a
+    # restore cut in the middle, and the whole restore
+    add_test(NAME host.NewtonDockNCX
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/dock/ncx.py
+                     --spawn $<TARGET_FILE:newton> --display 320x480 --serial-port none --headless 220
+                     --erase --store ${CMAKE_CURRENT_BINARY_DIR}/dock-ncx.store
+                     --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock-ncx.ns
+             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(host.NewtonDockNCX PROPERTIES TIMEOUT 240 PASS_REGULAR_EXPRESSION "ncx.py: done .0." FAIL_REGULAR_EXPRESSION "WRONG|FAILED|waited in vain|fell over")
     # a soup copied off by the desktop (dock.py --soup)
     add_test(NAME host.NewtonDockSoup
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/dock/dock.py
