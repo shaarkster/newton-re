@@ -430,7 +430,15 @@ port, computers coming and going).  `tools/dock/mdnsstandin.py` announces on
 
 NCX 3.1's `ncx-cli`, built on Linux, has backed up and restored by this
 connection, and on a Linux host the multicast question was answered by a
-stand-in.  NOT YET: the NCX application on a Mac, Android, Windows, a device.
+stand-in.
+
+NCX 3.0.2 on a Mac, over a home network, appeared in the slip within about a
+second; chosen, saved and connected by the pen, it backed up the changes of a
+newton it knew and ended the link cleanly when quit.  A whole restore, without
+packages, into an empty newton gave names, notes, meetings, directory and
+Internet setup identical to the original, entry by entry.  NOT YET: a first,
+whole backup by the Mac application over this connection, packages restored,
+Android, Windows, a device.
 
 **A livelock seen under load (a host bug, fixed).** While the Connection
 application's docker was working - its world forked by `DoConnection`, or

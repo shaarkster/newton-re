@@ -5,10 +5,10 @@ connection.  Docking this way is **not encrypted**: use it on a home network
 only.
 
 The steps below are those of NCX 3.0.2.  It has backed up and restored a
-newton that called it with the Dock TCP package.  By the Network connection,
-NCX 3.1's command-line tool (`ncx-cli`, built on Linux from NCX's source) has
-backed up and restored newton-re; the NCX application on a Mac has not been
-tried with it yet.
+newton that called it with the Dock TCP package.  By the Network connection it
+has been found in the list, has backed up the changes of a newton it knew, and
+has restored into an empty one (without packages).  Not tried: its first, whole
+backup of a newton over this connection, and restoring packages.
 
 1. Copy your store file somewhere safe first.
 2. On the Mac, open NCX.  If it shows an earlier backup, choose File > New:
