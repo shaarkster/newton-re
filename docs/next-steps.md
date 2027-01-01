@@ -115,6 +115,18 @@ Host panel then offers "Colour screen (next start)".  Left (that doc's
 colour; Newt's Cape's JPEG converter makes no eight-bit pictures (Gestalt's
 screenDepth); four-bit offscreen maps from colour tables.
 
+Tried on the Boox Note Mini C (2026-12-31, a trial build with `--colour`):
+the colours are right and look good, with some ghosting; orange looks brownish
+there and purple and pink much alike, which is the panel.  To do, not before
+the owner says:
+
+- **The setting on Android.**  "Colour screen (next start)" shows only once
+  colour has been asked for with `--colour`, and the Android app cannot be
+  given that: show it there on a tablet with a colour screen, off at first -
+  or on all, "for colour screens", if the tablet cannot be asked.
+- **Ghosts on the Boox**: newton never asks it for a full refresh (it does the
+  Viwoods').  Whether an application like this one may is to be found out.
+
 ### Left of the drawing performance work (merged 2026-10-03)
 
 Branch `perf/drawing` (`docs/work-log.md`, 2026-10-03; the numbers in
