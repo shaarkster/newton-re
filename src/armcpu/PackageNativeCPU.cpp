@@ -524,6 +524,60 @@ struct LockedWindow { Window fWindow; long fLocks; };
 static Vec<LockedWindow>	gLockedWindows;
 static uint32_t			gLockedTop = kLockedBase;
 
+// Where the binaries unlocked last were.  On the Newton an unlocked binary
+// stays where it is until the heap moves it, and ARM code relies on that:
+// Dragon Systems' speech demo keeps pointers into a binary it unlocks between
+// calls.  So one that is locked again and has not moved gets its address back.
+// (fData is only compared, never read through.)
+struct PastWindow { const void* fData; uint32_t fSize, fBase; };
+const unsigned			kPastWindows = 32;
+static PastWindow		gPastWindows[kPastWindows];		// the last unlocked first; fData nil: none
+
+static uint32_t
+LockedSpan(uint32_t size)
+{
+	return ((size + 0xfff) & ~0xfffu) + 0x1000;
+}
+
+// the end of a locked or remembered window in the way of [base, base + span); 0: none
+static uint32_t
+LockedInTheWay(uint32_t base, uint32_t span)
+{
+	for (const LockedWindow& l : gLockedWindows)
+		if (base < l.fWindow.fBase + LockedSpan(l.fWindow.fSize) && l.fWindow.fBase < base + span)
+			return l.fWindow.fBase + LockedSpan(l.fWindow.fSize);
+	for (const PastWindow& p : gPastWindows)
+		if (p.fData != nil && base < p.fBase + LockedSpan(p.fSize) && p.fBase < base + span)
+			return p.fBase + LockedSpan(p.fSize);
+	return 0;
+}
+
+static uint32_t
+NewLockedBase(uint32_t span)
+{
+	for (unsigned rounds = 0; rounds < kPastWindows + 2; )
+	{
+		if (span > kLockedLimit - gLockedTop)
+		{
+			gLockedTop = kLockedBase;		// (the addresses come round again)
+			if (rounds++ > 0)				// (no room in a whole round: the oldest remembered is forgotten)
+				for (unsigned i = kPastWindows; i-- > 0; )
+					if (gPastWindows[i].fData != nil)
+					{
+						gPastWindows[i].fData = nil;
+						break;
+					}
+		}
+		const uint32_t end = LockedInTheWay(gLockedTop, span);
+		if (end == 0)
+			break;
+		gLockedTop = end;
+	}
+	const uint32_t base = gLockedTop;
+	gLockedTop += span;
+	return base;
+}
+
 static uint32_t
 LockBinaryWindow(RefArg obj)
 {
@@ -533,29 +587,31 @@ LockBinaryWindow(RefArg obj)
 			l.fLocks++;
 			return l.fWindow.fBase;
 		}
-	uint32_t size = (uint32_t) Length(obj);
-	uint32_t span = ((size + 0xfff) & ~0xfffu) + 0x1000;
-	if (span > kLockedLimit - gLockedTop)
-		gLockedTop = kLockedBase;		// (the addresses come round again: the oldest are long unlocked)
 	LockedWindow l;
-	l.fWindow.fBase = gLockedTop;
 	l.fWindow.fObject = new RefStruct(obj);
 	InitDataWindow(l.fWindow, obj);
-	size = l.fWindow.fSize;
-	span = ((size + 0xfff) & ~0xfffu) + 0x1000;
+	l.fWindow.fBase = 0;
 	l.fLocks = 1;
-	gLockedTop += span;
+	for (PastWindow& p : gPastWindows)
+		if (p.fData == BinaryData(obj) && p.fSize == l.fWindow.fSize)
+		{
+			l.fWindow.fBase = p.fBase;
+			p.fData = nil;
+			break;
+		}
+	if (l.fWindow.fBase == 0)
+		l.fWindow.fBase = NewLockedBase(LockedSpan(l.fWindow.fSize));
 	gLockedWindows.push_back(l);
 	if (getenv("NEWTON_TRACE_WINDOWS") != nil)		// (each binary locked into the ARM world: where, how big, its class)
 	{
 		RefVar cls(ClassOf(obj));
-		fprintf(stderr, "[armcpu] locked window %08x size %u class %s\n", l.fWindow.fBase, size, IsSymbol(cls) ? SymbolName(cls) : "?");
+		fprintf(stderr, "[armcpu] locked window %08x size %u class %s\n", l.fWindow.fBase, l.fWindow.fSize, IsSymbol(cls) ? SymbolName(cls) : "?");
 	}
 	return l.fWindow.fBase;
 }
 
 // an unlock of a binary LockedBinaryPtr windowed: the window goes with its
-// last lock
+// last lock, its address remembered
 static void
 UnlockBinaryWindow(Ref obj)
 {
@@ -564,6 +620,12 @@ UnlockBinaryWindow(Ref obj)
 		{
 			if (--gLockedWindows[i].fLocks > 0)
 				return;
+			unsigned past = 0;				// (the first free place closed up, or the oldest forgotten)
+			while (past < kPastWindows - 1 && gPastWindows[past].fData != nil)
+				past++;
+			for (; past > 0; past--)
+				gPastWindows[past] = gPastWindows[past - 1];
+			gPastWindows[0] = { BinaryData(obj), gLockedWindows[i].fWindow.fSize, gLockedWindows[i].fWindow.fBase };
 			delete gLockedWindows[i].fWindow.fObject;
 			for (size_t j = i + 1; j < gLockedWindows.size(); j++)
 				gLockedWindows[j - 1] = gLockedWindows[j];

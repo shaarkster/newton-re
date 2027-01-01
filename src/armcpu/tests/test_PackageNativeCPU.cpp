@@ -646,6 +646,51 @@ main()
 		EXPECT(RINT(Eval("call binPeek with (lockedAt)")) == 0x55);
 		Eval("call binUnlock with (lockedBin)");
 		EXPECT(ISNIL(Eval("try call binPeek with (lockedAt) onexception |evt.ex| do nil")));
+		// locked again, not moved: the same address (another locked meanwhile has its own)
+		RefVar other(AllocateBinary(RSSYMbinary, 4));
+		SetFrameSlot(RefVar(gVarFrame), RefVar(Intern((char*) "otherBin")), other);
+		EXPECT(!EQRef(Eval("call binLock with (otherBin)"), where));
+		EXPECT(EQRef(Eval("call binLock with (lockedBin)"), where));
+		EXPECT(RINT(Eval("call binPeek with (lockedAt)")) == 0x55);
+		Eval("call binUnlock with (lockedBin)");
+		// the addresses come round (128 MB, 256 KB at a time): nobody is given one in use (otherBin
+		// stays locked), and the one locked now and then keeps its own unless the heap moved it
+		RefVar big(AllocateBinary(RSSYMbinary, 0x40000));
+		SetFrameSlot(RefVar(gVarFrame), RefVar(Intern((char*) "bigBin")), big);
+		const long otherAt = RINT(Eval("call binLock with (otherBin)"));
+		long at = RINT(where), stayed = 0, same = 0, clash = 0, low = 0;
+		const void* data = BinaryData(bin);
+		for (long i = 0; i < 40; i++)						// (one locked over and over does not push it out)
+			Eval("begin call binLock with (bigBin); call binUnlock with (bigBin) end");
+		const bool still = BinaryData(bin) == data;
+		const long again = RINT(Eval("call binLock with (lockedBin)"));
+		EXPECT(!still || again == at);
+		at = again;
+		data = BinaryData(bin);
+		Eval("call binUnlock with (lockedBin)");
+		for (long i = 0; i < 700; i++)
+		{
+			SetLength(big, 0x40000 - 4 * (i % 64));		// (another size: not the one remembered)
+			const long bigAt = RINT(Eval("call binLock with (bigBin)"));
+			clash += (bigAt <= at && at < bigAt + 0x10000) || (bigAt <= otherAt && otherAt < bigAt + 0x10000);
+			low += bigAt < 0x5900000;						// (the first 16 MB)
+			Eval("call binUnlock with (bigBin)");
+			const bool moved = BinaryData(bin) != data;
+			const long now = RINT(Eval("call binLock with (lockedBin)"));
+			if (!moved && BinaryData(bin) == data)
+			{
+				stayed++;
+				same += now == at;
+			}
+			at = now;
+			data = BinaryData(bin);
+			Eval("call binUnlock with (lockedBin)");
+		}
+		EXPECT(stayed > 350 && same == stayed);
+		EXPECT(clash == 0);
+		EXPECT(low > 90);									// (they did come round)
+		Eval("call binUnlock with (otherBin)");
+		Eval("call binUnlock with (otherBin)");
 	}
 	// a binary's bytes as they lie: its first word big-endian (NetHopper's
 	// GIF reader keeps its LZW tables in binaries, written a halfword at a

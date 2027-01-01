@@ -138,7 +138,10 @@ profiler's hooks were reconstructed: it switches the host's profiler,
   LockRef, then BinaryData) answers a window at 0x58000000 onto the
   binary's own bytes that lasts, across calls, until the last
   `UnlockRefArg`/`UnlockRef` of it; `BinaryData`'s windows (0x50000000)
-  are the call's own.
+  are the call's own.  Locked again without having moved, it gets the same
+  address (the last 32 unlocked are remembered): on the Newton it would
+  still be there, and Dragon Systems' speech demo keeps pointers into a
+  binary it unlocks between calls.
 - **RefVar and RefStruct** (the C++ classes the Newton C++ Tools' code keeps
   its Refs in: a word holding a RefHandle's address) are answered as ROM
   0x00079d74-0x00079fac: the constructors make the object with operator

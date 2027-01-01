@@ -9,6 +9,17 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-31: Two faults found with other people's programs
+
+- **A binary unlocked and locked again keeps its ARM address** while the heap has
+  not moved it, as on the Newton (`docs/armcpu/README.md`).  Dragon Systems'
+  speech demo of 1997 keeps pointers into one and stopped at its first word; it
+  now reads spoken digits.  ctest `armcpu.PackageNativeCPU`.
+- **A third protocol extension is found** on a 64-bit host: `TDockerDynArray::Find`
+  read 4-byte words where `Add` writes 8-byte ones, so a desktop's own extension
+  overwrote the second and was answered 'unkn' (seen with newtdump).  ctest
+  `comms.EzEndpointPipe`.
+
 ## 2026-12-31: Dictation on Android
 
 What is said is typed at the caret, with no internet connection: built only with
