@@ -1,0 +1,10 @@
+// The run after dock-network.ns, on the same store: what the "Network"
+// connection kept is still there.  ctest host.NewtonDockNetwork.restart.
+
+dnrKept := GetGlobalVar('|HostDock:host|):Settings();
+dnrLines := GetDesktopConnTransports().transports;
+Print(if StrEqual(dnrKept.address, "192.168.0.255") and dnrKept.port = 65535
+		and dnrLines.('|HostDock:newton-re|) and dnrLines.('|TCP:stand-in|) and Length(dnrLines) = 2
+	then "dock-network: kept after a restart"
+	else "dock-network: FAILED: " & SPrintObject(dnrKept.address));
+HostQuit();

@@ -19,6 +19,15 @@
 	transport: {
 		name: "Network",
 		version: 1,
+		button: {buttonTitle: "Address"},
+		buttonClickScript: func(options)
+		begin
+			local host := GetGlobalVar('|HostDock:host|);
+			if host then
+				host:EditAddress()
+			else
+				GetRoot():Notify(3, "Dock", "The Network connection works only with newton-re. Choose another one.");
+		end,
 		callBeforeConnect: func(options, answer)
 		begin
 			local host := GetGlobalVar('|HostDock:host|);
@@ -62,6 +71,96 @@
 		true;
 	end,
 
+	// a port written as digits; nil when it is not one
+	Port: func(text)
+	begin
+		local value := 0;
+		if not IsString(text) or StrLen(text) = 0 or StrLen(text) > 5 then return nil;
+		for i := 0 to StrLen(text) - 1 do begin
+			local code := Ord(text[i]);
+			if code < 48 or code > 57 then return nil;
+			value := value * 10 + code - 48;
+		end;
+		value;
+	end,
+
+	// The slip behind the Dock's "Address" button: the computer's address and
+	// port, kept by Save if they can be.
+	addressSlip: {
+		_proto: @179,							// protoFloater
+		viewFlags: 580,
+		hostDockSlip: true,
+		stepChildren: [
+			{_proto: @218, text: "Computer to dock with",				// protoStaticText
+			 viewBounds: {left: 8, top: 6, right: -8, bottom: 20}, viewJustify: 48,
+			 viewFont: {family: 'espy, face: 1, size: 10}},
+			{_proto: @189, role: 'address, label: "Address", indent: 56,	// protoLabelInputLine
+			 viewBounds: {left: 8, top: 26, right: -8, bottom: 44}, viewJustify: 48},
+			{_proto: @189, role: 'port, label: "Port", indent: 56,
+			 viewBounds: {left: 8, top: 50, right: -8, bottom: 68}, viewJustify: 48},
+			{_proto: @218, role: 'status, text: "",
+			 viewBounds: {left: 8, top: 74, right: -8, bottom: 102}, viewJustify: 48,
+			 viewFont: {family: 'espy, face: 0, size: 9}},
+			{_proto: @226, text: "Save",							// protoTextButton
+			 viewBounds: {left: -128, top: -22, right: -76, bottom: -6}, viewJustify: 8388774,
+			 buttonClickScript: func() :Parent():Save()},
+			{_proto: @226, text: "Cancel",
+			 viewBounds: {left: -68, top: -22, right: -8, bottom: -6}, viewJustify: 8388774,
+			 buttonClickScript: func() :Parent():Close()},
+		],
+
+		// centred in the application area (protoFloater's own justification
+		// does it across)
+		viewSetupFormScript: func() begin
+			local p := GetAppParams();
+			viewBounds := RelBounds(0, p.appAreaTop + (p.appAreaHeight - 132) div 2, 216, 132);
+			inherited:?viewSetupFormScript();
+		end,
+
+		viewSetupDoneScript: func() begin
+			inherited:?viewSetupDoneScript();
+			local settings := GetGlobalVar('|HostDock:host|):Settings();
+			SetValue(:Child('address).entryLine, 'text, Clone(settings.address));
+			SetValue(:Child('port).entryLine, 'text, NumberStr(settings.port));
+		end,
+
+		Child: func(role) begin
+			foreach c in :ChildViewFrames() do
+				if c.role = role then return c;
+			nil;
+		end,
+		LineText: func(role) begin
+			local text := :Child(role).entryLine.text;
+			if IsString(text) then TrimString(Clone(text)) else "";
+		end,
+
+		Save: func() begin
+			local host := GetGlobalVar('|HostDock:host|);
+			if host:SetAddress(:LineText('address), host:Port(:LineText('port))) then
+				:Close()
+			else
+				SetValue(:Child('status), 'text, "Give an address like 192.168.1.20, and a port from 1 to 65535.");
+		end,
+	},
+
+	EditAddress: func() BuildContext({_proto: addressSlip}):Open(),
+
+	// The Dock's own words for a computer that refuses, or cannot be reached,
+	// are about an old desktop application: this connection says its own.
+	Explain: func(endpoint, settings)
+	begin
+		endpoint.hostDockWhere := settings.address & " port " & NumberStr(settings.port);
+		endpoint.ConnectionDone := func(error)
+		begin
+			if error = -16010 then begin	// kCommErrIncompatibleRemote: the host TCP tool's refused or unreachable
+				GetRoot():Notify(3, "Dock", "Could not connect to " & hostDockWhere &
+					". Check the address, and that the computer is waiting for the Newton.");
+				error := 0;
+			end;
+			inherited:ConnectionDone(error);
+		end;
+	end,
+
 	// the endpoint's options for the address kept, given to answer
 	Prepare: func(answer)
 	begin
@@ -69,7 +168,9 @@
 		local bytes := :Bytes(settings.address);
 		if not bytes then
 			GetRoot():Notify(3, "Dock", "Give the computer's address first.")
-		else
+		else begin
+			local endpoint := GetRoot().Connection.theEndpoint;
+			if endpoint then :Explain(endpoint, settings);
 			call answer with ({
 				connectTimeout: 30,
 				list: [
@@ -78,6 +179,7 @@
 					 data: {arglist: [bytes, settings.port], typelist: ['struct, ['array, 'byte, 4], 'short]}}],
 				openOptions: func() list,
 			});
+		end;
 	end,
 
 	// the line added to the Dock's list, or brought up to date

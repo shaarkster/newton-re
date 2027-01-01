@@ -15,6 +15,7 @@ dnwHas := func(names, name) begin
 end;
 
 dnwHost := GetGlobalVar('|HostDock:host|);
+
 dnwEntry := GetDesktopConnTransports().transports.(dnwKey);
 call dnwCheck with (dnwEntry and StrEqual(dnwEntry.name, "Network"), "the line is there at the first start");
 
@@ -32,7 +33,7 @@ call dnwCheck with (call dnwHas with (dnwNames, "Network") and call dnwHas with 
 foreach bad in ["", "1.2.3", "1.2.3.4.5", "256.0.0.1", "1..2.3", "a.b.c.d", "1.2.3.4 "] do
 	if dnwHost:SetAddress(bad, 3679) then call dnwCheck with (nil, "took the address " & bad);
 call dnwCheck with (not dnwHost:SetAddress("10.0.0.1", 0) and not dnwHost:SetAddress("10.0.0.1", 65536), "no port outside 1 to 65535");
-call dnwCheck with (dnwHost:SetAddress("192.168.0.255", 65535) and dnwHost:Settings().port = 65535, "a good address kept");
+call dnwCheck with (dnwHost:SetAddress("10.1.2.3", 65535) and dnwHost:Settings().port = 65535, "a good address kept");
 
 // the messages, caught
 dnwSaid := [];
@@ -51,5 +52,72 @@ call dnwCheck with (dnwAnswers = 0 and Length(dnwSaid) = 2, "elsewhere: a messag
 // and what is stored carries none of newton-re with it
 call dnwCheck with (not dnwEntry.callBeforeConnect.argFrame, "the stored function is its own");
 
-Print("dock-network: done");
-HostQuit();
+// by the pen: the Address button, the slip, Save; then Connect to a port
+// nobody listens at
+dnwTap := func(view) begin
+	local box := view:GlobalBox();
+	call tapAt with ((box.left + box.right) div 2, (box.top + box.bottom) div 2);
+end;
+dnwFind := func(view, text) begin
+	if view.text and StrEqual(view.text, text) then return view;
+	foreach child in view:ChildViewFrames() do begin
+		local found := call dnwFind with (child, text);
+		if found then return found;
+	end;
+	nil
+end;
+dnwSlip := func() begin
+	local found := nil;
+	foreach v in GetRoot():ChildViewFrames() do if v.hostDockSlip then found := v;
+	found
+end;
+
+DefGlobalVar('|HostDock:host|, dnwHost);
+dnwApp:Close();
+dnwApp:ConnectionPrefsWrite('type, dnwKey);
+dnwApp:Open();
+RefreshViews();
+SetLength(dnwSaid, 0);
+
+// each tap takes effect once the machine gets to it, so each is waited for
+dnwRefused := func()
+	call waitFor with ("dock-network: the refusal",
+		func() Length(dnwSaid) > 0 and not dnwApp.theEndpoint and not dnwApp.startingConnection,
+		func() begin
+			call dnwCheck with (Length(dnwSaid) = 1 and StrPos(dnwSaid[0], "Could not connect to 127.0.0.1 port 1.", 0) = 0, "a closed port: our message, once");
+			dnwHost:SetAddress("192.168.0.255", 65535);
+			Print("dock-network: done");
+			HostQuit();
+		end, 60);
+
+dnwSaved := func()
+	call waitFor with ("dock-network: Save",
+		func() (call dnwSlip with ()) = nil,
+		func() begin
+			call dnwCheck with (dnwHost:Settings().port = 1, "Save keeps it and closes the slip");
+			call dnwTap with (call dnwFind with (dnwApp, "Connect"));
+			call dnwRefused with ();
+		end, 30);
+
+dnwRefusedText := func()
+	call waitFor with ("dock-network: the bad address",
+		func() StrLen((call dnwSlip with ()):Child('status).text) > 0,
+		func() begin
+			call dnwCheck with (call dnwSlip with () <> nil, "a bad address is refused, and said so");
+			SetValue((call dnwSlip with ()):Child('address).entryLine, 'text, Clone("127.0.0.1"));
+			SetValue((call dnwSlip with ()):Child('port).entryLine, 'text, Clone("1"));
+			call dnwTap with (call dnwFind with (call dnwSlip with (), "Save"));
+			call dnwSaved with ();
+		end, 30);
+
+call dnwTap with (call dnwFind with (dnwApp, "Address"));
+call waitFor with ("dock-network: the slip",
+	func() (call dnwSlip with ()) <> nil,
+	func() begin
+		local line := (call dnwSlip with ()):Child('address).entryLine;
+		call dnwCheck with (StrLen(line.text) = 0, "Address opens the slip, showing what is kept (none yet)");
+		RefreshViews();
+		SetValue(line, 'text, Clone("nonsense"));
+		call dnwTap with (call dnwFind with (call dnwSlip with (), "Save"));
+		call dnwRefusedText with ();
+	end, 30);
