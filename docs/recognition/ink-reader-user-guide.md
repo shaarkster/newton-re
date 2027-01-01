@@ -39,9 +39,11 @@ The circled **?** at the end of each line says what it does.
 | **Words read by** | Chooses who reads the handwriting. *Rosetta*: only Apple's reader is used. *Rosetta + Ink*: both readers read each word, and the likelier answer is written. *Ink Reader*: the ink reader's answer is written, and Rosetta's are kept as other guesses. *MyScript*: the reader built into Boox tablets is used. This choice appears only on a Boox |
 | **Compare the readers** | For testing: every reader reads every word, and the answers are logged. Leave it off for everyday writing. It is off again when newton is next started |
 | **Suggest for the word before** (experimental) | Puts a dotted underline under a word that the next one makes doubtful. Nothing is changed until a suggestion is picked |
+| **Underline words it is unsure of** | Under **Unsure Words (experimental)**. Works with *Rosetta + Ink* only, and is gray without it. A dotted line appears under a word that may be read wrong; a double tap on it shows the other guesses. Most wrong words get one, and some right words do too. The line stays until you pick a word there, even the same one, or change the word. Starting a new note or opening the overview takes the lines away |
+| **Keep examples of my handwriting** | Under **Unsure Words (experimental)**. Works with *Rosetta + Ink* only. Keeps the underlined words and a few others on this device: the ink, what the readers guessed and the word on the page, at most 2,000. With the underline off, it keeps only a few. Nothing is sent anywhere |
 | **Read words left as ink** (experimental) | Lets the ink reader try a word Rosetta gave up on and left as a drawing |
 | **Learn my handwriting** (experimental) | The ink reader learns from words as they are left or corrected. It takes some hundred words to show. Correct wrong words when you can, because it learns from the words you leave as well |
-| **Forget my handwriting** | Removes what was learned |
+| **Forget my handwriting** | Removes what was learned, and the examples kept |
 | **Use my letters to help check words** (experimental) | Works with *Rosetta + Ink* only, and is gray without it. When the readers' guesses are close, such as "son" and "sun", each is drawn in the writer's own letters and compared with the ink. It may not help with joined-up writing |
 | **My Letters...** | Opens the page where those letters are written |
 

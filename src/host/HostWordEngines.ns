@@ -112,6 +112,69 @@
 			end,
 		},
 
+	// "Unsure Words", its two checkboxes indented under it, from `top` down ==> their height
+	kUnsureHeight: 66,
+	AddUnsureLines: func(steps, top, letters)
+	begin
+		AddArraySlot(steps,
+			{_proto: @218,								// protoStaticText
+			 viewBounds: {left: 4, top: top + 2, right: -10, bottom: top + 18},
+			 viewJustify: 48,
+			 viewFont: letters.kBold,
+			 unsureTitle: true,
+			 text: "Unsure Words (experimental)"});
+		AddArraySlot(steps, letters:HelpButton(top + 20, 'unsure));
+		AddArraySlot(steps, :MakeBothBox(top + 20, "Underline words it is unsure of", 'hostMarkUnsure, func(on) HostUseUnsureMarks(on)));
+		AddArraySlot(steps, letters:HelpButton(top + 42, 'examples));
+		AddArraySlot(steps, :MakeBothBox(top + 42, "Keep examples of my handwriting", 'hostKeepExamples, func(on) HostKeepExamples(on)));
+		kUnsureHeight;
+	end,
+
+	// a checkbox of those lines, which needs "Rosetta + Ink": grey and deaf without it
+	MakeBothBox: func(top, title, slot, use)
+		{
+			_proto: @164,								// protoCheckbox
+			viewBounds: {left: 24, top: top, right: -24, bottom: top + 18},
+			viewJustify: 48,
+			text: title,
+			buttonValue: true,
+			viewValue: nil,
+			bothSwitch: slot,
+			useChoice: use,
+			grey: nil,
+			viewSetupFormScript: func() begin
+				viewValue := userConfiguration.(bothSwitch);
+				grey := HostWordsBy() <> 1;
+				inherited:?viewSetupFormScript();
+			end,
+			viewSetupDoneScript: func() begin
+				inherited:?viewSetupDoneScript();
+				if grey then :ShowGrey();
+			end,
+			// (the box itself is greyed as it is drawn, as MakeReaderBox's is)
+			ShowGrey: func() begin
+				local font := {family: 'espy, size: 9, face: 0};
+				if grey then font.color := PackRGB(0x9999, 0x9999, 0x9999);
+				foreach label in :ChildViewFrames() do SetValue(label, 'viewFont, font);
+				:Dirty();
+			end,
+			// who reads the words was changed
+			ReaderNow: func() begin
+				grey := HostWordsBy() <> 1;
+				:ShowGrey();
+			end,
+			viewClickScript: func(unit) if grey then true else inherited:viewClickScript(unit),
+			viewDrawScript: func() begin
+				inherited:?viewDrawScript();
+				if grey then
+					:DrawShape(MakeRect(0, 0, 14, :LocalBox().bottom), {fillPattern: 3, penSize: 0, transferMode: 3});
+			end,
+			valueChanged: func() begin
+				SetUserConfig(bothSwitch, if viewValue then true else nil);
+				call useChoice with (viewValue);
+			end,
+		},
+
 	// who reads the words, as the configuration has it (kWordsBy..., recognition/WordReader.h)
 	WordsByNow: func()
 		if IsInteger(userConfiguration.hostWordsBy) then userConfiguration.hostWordsBy
@@ -148,6 +211,7 @@
 				HostUseWordsBy(reader);
 				local switch := GetGlobalVar('|HostLetters:host|).switch;
 				if switch then switch:ReaderNow();
+				foreach v in :Parent():ChildViewFrames() do if v.bothSwitch then v:ReaderNow();
 			 end});
 		AddArraySlot(steps,
 			{_proto: @164,												// protoCheckbox
@@ -231,12 +295,29 @@
 				 text: "Forget my handwriting",
 				 forgetButton: true,
 				 buttonClickScript: func()
-					AsyncConfirm("Forget everything the Ink Reader has learned of your handwriting? It cannot be undone.",
+					AsyncConfirm("Forget everything the Ink Reader has learned of your handwriting, and the examples kept? It cannot be undone.",
 						'okCancelDefaultCancel, func(yes) if yes then HostForgetInk())});
 			line := line + 44;
 			height := height + 44;
 		end;
-		if HostCanUseLetters() then height := height + letters:AddLines(steps, line);
+		if HostCanUseLetters() then begin
+			local more := letters:AddLines(steps, line);
+			line := line + more;
+			height := height + more;
+		end;
+		// (on a screen with no room for them - 240x320 - they are a page of their own)
+		if both and HostWordChooserTitle() then begin
+			local app := GetAppParams();
+			if height + kUnsureHeight <= Min(app.appAreaWidth, app.appAreaHeight) then
+				height := height + :AddUnsureLines(steps, line, letters)
+			else begin
+				local own := [];
+				developer.unsurePanel := {_proto: @385, overview: "Unsure Words", icon: developer.panel.icon, height: 90, stepChildren: own,
+					viewBounds: {left: 0, top: 0, right: 0, bottom: 90}};
+				:AddUnsureLines(own, 20, letters);
+				RegPrefs('|HostUnsure:host|, developer.unsurePanel);
+			end;
+		end;
 		local panel := {_proto: @385, overview: "Handwriting Readers", icon: developer.panel.icon, height: height, stepChildren: steps,	// protoPrefsRollItem
 			viewBounds: {left: 0, top: 0, right: 0, bottom: height}};
 		RegPrefs('|HostReaders:host|, panel);
@@ -255,6 +336,8 @@
 		if chooser then begin
 			HostUseWordChooser(userConfiguration.hostWordChooser);
 			HostUseSecondThoughts(userConfiguration.hostSecondThoughts);
+			HostUseUnsureMarks(userConfiguration.hostMarkUnsure);
+			HostKeepExamples(userConfiguration.hostKeepExamples);
 		end;
 		if Length(engines) = 0 and not reader and not chooser then return nil;
 		local values := [];

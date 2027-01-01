@@ -65,8 +65,8 @@ YET written.
 
 **The settings' page**, "Handwriting Readers" (`|HostReaders:host|`; `readersPanel` of
 `|HostDeveloper:host|`), is registered by `AddReadersPage`.  Prefs cannot open a page
-taller than the application area, either way up: this one is 234 high, and has little room left
-on a 240x320 screen, where ctest `host.NewtonHostPages` opens it.  The "?" at the end of
+taller than the application area, either way up: this one is 300 high with "Unsure Words", which
+on a 240x320 screen is a page of its own; ctest `host.NewtonHostPages` opens both there.  The "?" at the end of
 each line opens a slip that says what it does (`kHelp` in `HostMyLetters.ns`): a new
 line needs one.
 
@@ -289,8 +289,14 @@ learns from each word that was left as it was read, or put right:
 - Once ten more words have been written (`kWordsBeforeLearning`), the entry says what
   the ink was (`HostLearnSettledWords`, `views/ParagraphView.cpp`): its first
   reading, which a correction with the corrector has put there.  A word corrected
-  waits for ten more again.
-- Not learnt: a word deleted, typed over or joined to another, one with a letter or
+  waits for ten more again.  One underlined as unsure ("Unsure words", `word-chooser.md`)
+  is learnt only once it has been dealt with, and not if its ink has gone by then.
+- An underlined word typed over, or put right letter by letter in the corrector, loses
+  its entry in the list; its ink's key is kept beside it (`TParagraphView::FollowRepair`)
+  until the first change outside the word, and it is then learnt as it stands - if at
+  least half its letters agree with one of the readings, and the punctuation at its end
+  with what was read: otherwise it may be another word than was written.
+- Not learnt: a word deleted or joined to another, a plain one typed over, one with a letter or
   figure put against it, one in a view that is gone, one with a character the
   network does not know, and passwords, which no reader is shown.
 - The reading thread learns when it has no word to read (`LearnInkWord`): three
@@ -321,6 +327,32 @@ network that had never seen that hand; the settings were chosen on the first
 newton's own code (`readink --learn 10`) read all 781 as the experiment it was made
 from did.  It led for good after some 115 words.  A network already tuned on the writer gained nothing.  Not
 known: how other writers fare, and what weeks of learning do.
+
+A check that was measured and left out (2026-12-28): every fifth word held back from
+learning, and after each 50 learnt the learning undone if it read the held-back ones
+worse.  In 11 runs on the owner's 713 words it never refused anything, and 30 other
+writers never wrote the 30 held-back words it needs, so its one effect was to learn
+a fifth less.  Without it, beside Rosetta, each word learnt ten later: the owner +1 to
++4 words of 713; the 30 others together +17 to +31 of 1,764 (with 3 in 10 of the
+misread ones left uncorrected), most of it on words the writer had written before.
+
+## Examples of the hand
+
+"Keep examples of my handwriting" (`hostKeepExamples`, off at first; with "Rosetta +
+Ink" only) keeps, in `<store>.examples` beside `<store>.hand`, each settled word that
+was underlined as unsure, and 1 in 20 of the others, to see later what was read wrong.
+The others are chosen by the word's key alone (`HostExampleSampled`), so their counts
+are to be taken twenty times.  Each has its ink (eighths of a pixel), both readers'
+guesses with scores, what was written, what it is now, and whether another was picked
+or it was underlined.  At most 2,000 words or 2 MB, the oldest going first; only its
+owner may read it; nothing of it is logged or sent.  Never kept: passwords, fields
+without words, words deleted, joined or changed to none of the guesses - but for an
+underlined one put right by hand, as it is learnt (above).
+"Forget my handwriting" and `--erase` remove it.  An underlined word is kept (and
+learnt from) only once the writer has dealt with it, with the next change of a text; one never
+dealt with is not, so underlined words are not to be counted from the file.  A plain word left
+alone may still be a mistake nobody saw.  The format: `recognition/WordExamples.cpp`; ctest
+`recognition.WordExamples`.
 
 ## The writer's own letters
 

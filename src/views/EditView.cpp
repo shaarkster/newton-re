@@ -2893,11 +2893,15 @@ TEditView::HandleWordUnit(TUnitPublic* unit)
 	RefVar info;
 	TView* view = HandleWord(text, length, box, box, unit, info, &offset);
 	// HOST ONLY (WordChooser.h): the word before may be doubted now
-	if (view != nil && RomBugFixed() && UsingSecondThoughts())
+	if (view != nil && RomBugFixed() && (UsingSecondThoughts() || UsingUnsureMarks()))
 	{
 		TView* textView = ((TDataView*) view)->GetTextView();
 		if (textView != nil && textView->DerivedFrom(clParagraphView))
-			((TParagraphView*) textView)->SuggestWordBefore(offset, text);
+		{
+			if (UsingSecondThoughts())
+				((TParagraphView*) textView)->SuggestWordBefore(offset, text);
+			((TParagraphView*) textView)->MarkIfUnsure(offset, text);
+		}
 	}
 	if (view != nil)
 		HostLearnSettledWords();		// HOST ONLY (WordReader.h)

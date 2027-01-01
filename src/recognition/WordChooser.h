@@ -76,10 +76,24 @@ bool		UsingWordChooser(void);					// on, and the counts are there
 // the writer's own letters and for more words like the guesses (SWordReader's fUnlike and
 // fLike), weighed with the rest; or nil.  `heights`: of its strokes (WordReaderAnswer), which
 // tell a small letter from its capital inside a sentence; or nil.
+// `ahead`: how sure the choice is (ChooseInkGuess's, the higher the surer); kNotWeighed when
+// the two readers' guesses were not weighed together; or nil.
+const double	kNotWeighed	= -1e9;
+
+// "Underline words it is unsure of" (Rosetta + Ink): a chosen word no further than
+// kUnsureAhead ahead of the next, or not weighed at all, is noted, and the page takes
+// the note as the word is put there.  Of 100 words 7 to 17 are, holding half or more of
+// the wrong ones (docs/recognition/word-chooser.md, "Unsure words").
+const double	kUnsureAhead	= 3.0;
+void		UseUnsureMarks(bool on);			// off: nothing is noted
+bool		UsingUnsureMarks(void);
+void		NoteSureness(const char* word, double ahead);
+bool		TakeDoubt(const char* word);		// whether `word`, as last noted, was unsure; once
+
 bool		ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
 					   const char* const* ours = nullptr, const float* chances = nullptr, long ourCount = 0,
 					   const char* cut = nullptr, const SWordReader* reader = nullptr,
-					   const long* heights = nullptr);
+					   const long* heights = nullptr, double* ahead = nullptr);
 void		ForgetWordBefore(void);					// the next word starts a sentence
 const char*	WordBefore(void);						// "<s>" at a sentence's start, "" for what is no word
 

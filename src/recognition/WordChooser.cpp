@@ -9,6 +9,7 @@
 #include "WordChooser.h"
 #include "WordReader.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -210,6 +211,50 @@ LoadWordChooser(const char* path)
 	}
 	fclose(f);
 	gWordCount = 0;
+	return false;
+}
+
+
+// the last words chosen with the underline on, until the page asks
+struct Noted
+{
+	char	fText[72];
+	bool	fUnsure;
+};
+static Noted	gNoted[4];
+static unsigned	gNotedAt = 0;
+static bool		gMarkUnsure = false;
+
+void	UseUnsureMarks(bool on)		{ gMarkUnsure = on; memset(gNoted, 0, sizeof(gNoted)); }
+bool	UsingUnsureMarks(void)		{ return gMarkUnsure; }
+
+void
+NoteSureness(const char* word, double ahead)
+{
+	if (!gMarkUnsure || word[0] == 0 || strlen(word) >= sizeof(gNoted[0].fText))
+		return;
+	Noted* note = &gNoted[gNotedAt++ % 4];
+	strcpy(note->fText, word);
+	note->fUnsure = ahead <= kUnsureAhead;
+}
+
+bool
+TakeDoubt(const char* word)
+{
+	for (unsigned i = 1; i <= 4; i++)			// the newest first
+	{
+		Noted* note = &gNoted[(gNotedAt - i) % 4];
+		if (note->fText[0] == 0)
+			continue;
+		const char* a = note->fText;
+		const char* b = word;
+		while (*a != 0 && tolower((unsigned char) *a) == tolower((unsigned char) *b))
+			a++, b++;
+		if (*a != 0 || *b != 0)
+			continue;
+		note->fText[0] = 0;
+		return note->fUnsure;
+	}
 	return false;
 }
 
@@ -674,7 +719,7 @@ InkLike(void* reader, const InkGuess* near, long count, InkGuess* out, long room
 // people's writing, `out` being one more guess; it is changed when another is better
 static void
 WeighAll(char** words, const unsigned short* scores, long count, const char* const* ours, const float* chances, long ourCount,
-		 const SWordReader* reader, char* out, size_t room)
+		 const SWordReader* reader, char* out, size_t room, double* ahead)
 {
 	InkGuess rosettas[kMaxGuesses], readers[kMaxGuesses];
 	for (long i = 0; i < count; i++)
@@ -683,7 +728,7 @@ WeighAll(char** words, const unsigned short* scores, long count, const char* con
 		readers[i] = { ours[i], (double) chances[i] };
 	const char* best = ChooseInkGuess(rosettas, count, readers, ourCount, out, InkChance, (void*) reader,
 									  reader != nullptr && reader->fUnlike != nullptr ? InkDistance : nullptr,
-									  reader != nullptr && reader->fLike != nullptr ? InkLike : nullptr);
+									  reader != nullptr && reader->fLike != nullptr ? InkLike : nullptr, ahead);
 	if (best != nullptr && best != out)
 		snprintf(out, room, "%s", best);
 }
@@ -725,9 +770,11 @@ SpellAs(const char* guess, const char* word, char* out, size_t room)
 bool
 ChooseWord(char** words, const unsigned short* scores, long count, char* out, size_t room,
 		   const char* const* ours, const float* chances, long ourCount, const char* cut,
-		   const SWordReader* reader, const long* heights)
+		   const SWordReader* reader, const long* heights, double* ahead)
 {
 	out[0] = 0;
+	if (ahead != nullptr)
+		*ahead = kNotWeighed;
 	gRevised = false;
 	gNowCount = 0;
 	if (!HaveWordChooser() || count < 1)
@@ -899,9 +946,11 @@ ChooseWord(char** words, const unsigned short* scores, long count, char* out, si
 		settled = number;							// ("SOs" is no word)
 	if (settled != nullptr)
 		snprintf(out, room, "%s", settled);
+	if (settled != nullptr && ahead != nullptr)
+		*ahead = kSureAhead;					// (the rules of numbers)
 	const bool weighed = settled == nullptr && ours != nullptr && readings > 0 && scores[0] < kInkScore;
 	if (weighed)
-		WeighAll(words, scores, count, ours, chances, readings, reader, out, room);
+		WeighAll(words, scores, count, ours, chances, readings, reader, out, room, ahead);
 	if (gInside && ours != nullptr && heights != nullptr)
 	{
 		InkRules::Lists lists;

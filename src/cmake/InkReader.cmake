@@ -15,7 +15,7 @@ option(NEWTON_INKREADER "build newton with the ink reader (a repository of its o
 set(NEWTON_INKREADER_SOURCE "" CACHE PATH "the ink reader's folder; empty: ink-reader beside newton-re, else fetched")
 # (the version newton-re was last tested with)
 set(INKREADER_URL https://github.com/shaarkster/ink-reader.git)
-set(INKREADER_VERSION a34c91685c052251af16e9d34dc07e0c7987b2a9)
+set(INKREADER_VERSION 807e1efc57b0729deab6bd9f6f42d38ddbe0b163)
 
 if(NEWTON_INKREADER)
     set(INKREADER_ROOT "")

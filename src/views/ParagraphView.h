@@ -410,8 +410,10 @@ public:
 	// view is sent as command 0x4d.
 	Boolean		InkWordCommand(RefArg cmd);				// ROM 0x0016c658 RealDoCommand__14TParagraphViewFRC6RefVar +0x134c (aeInkWord)
 	void		SuggestWordBefore(long offset, const UniChar* word);	// HOST ONLY (recognition/WordChooser.h)
+	void		MarkIfUnsure(long offset, const UniChar* word);		// HOST ONLY (recognition/WordChooser.h)
 	void		MarkDoubtfulWord(long start, long length);			// HOST ONLY: underlined (dotted) until dealt with
 	void		AdjustDoubtfulWords(long offset, long removed, long inserted);	// HOST ONLY
+	void		FollowRepair(RefArg cmd, long offset, long removed, long inserted, RefArg brought);	// HOST ONLY
 	Boolean		DoubtfulWordArea(long i, Rect* area);				// HOST ONLY
 	Boolean		UnderlineArea(long start, long stop, Rect* area);	// HOST ONLY
 	void		DrawDoubtfulWords(void);							// HOST ONLY
@@ -587,10 +589,11 @@ Ref		NewCorrectInfo(void);						// ROM 0x0007623c NewCorrectInfo__Fv
 // HOST ONLY: where the underline of the newest doubtful word is drawn
 // (global coordinates).  ==> whether there is one
 Boolean	HostDoubtfulWordArea(Rect* area);
-// HOST ONLY: the doubtful words whose readings are no longer kept unmarked
-void	HostForgetDoubtsWithoutReadings(void);
+// HOST ONLY: whether any word is underlined as doubtful, and whether the word of this info is
+Boolean	HostAnyDoubtful(void);
+Boolean	HostIsDoubtful(RefArg info);
 // HOST ONLY: a word has been written: our own reader learns from those written a
-// while ago, as they now stand (WordReader.h)
+// while ago, as they now stand (WordReader.h); an underlined one once it is dealt with
 void	HostLearnSettledWords(void);
 
 #endif	/* __PARAGRAPHVIEW_H */

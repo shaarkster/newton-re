@@ -9,6 +9,24 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2026-12-31: Unsure Words: a dotted line under a word that may be read wrong
+
+Built and tried on the Boox from 2026-12-28 on; off at first, with "Rosetta +
+Ink" only (Handwriting Readers, "Unsure Words (experimental)").
+
+- "Underline words it is unsure of": the chooser's lead over the next word is
+  small, or the two readers could not be weighed.  The dots, and the word's
+  guesses, stay until it is picked or changed, up to 200 words
+  (`docs/recognition/word-chooser.md`, "Unsure words", with how well it finds
+  the mistakes).
+- Such a word is learnt from only once it has been dealt with; one put right with
+  the keyboard or letter by letter is learnt too
+  (`docs/recognition/ink-reader.md`, "The writer's own letters").
+- "Keep examples of my handwriting": `<store>.examples`, on the device only
+  (there, "Examples of the hand").
+- ctests `host.NewtonUnsureMarks`, `host.NewtonExamples`,
+  `recognition.WordExamples`, `recognition.WordChooser`.
+
 ## 2026-12-31: A log with less in it
 
 Counted in the Move's `newton.log` (17 to 25 December, 10.6 MB): two thirds of

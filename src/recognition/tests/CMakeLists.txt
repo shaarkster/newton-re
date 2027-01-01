@@ -162,3 +162,8 @@ if(NEWTON_INKREADER)
     target_compile_definitions(test_WordChooser PRIVATE NEWTON_INKREADER=1)
 endif()
 add_test(NAME recognition.WordChooser COMMAND test_WordChooser ${CMAKE_CURRENT_SOURCE_DIR}/../data/english-words.bin)
+
+# the examples of the writer's hand (WordExamples.h): kept, not kept, a full and a damaged file
+add_executable(test_WordExamples test_WordExamples.cpp)
+target_link_libraries(test_WordExamples PRIVATE recognition)
+add_test(NAME recognition.WordExamples COMMAND test_WordExamples ${CMAKE_CURRENT_BINARY_DIR})

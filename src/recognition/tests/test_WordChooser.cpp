@@ -314,6 +314,49 @@ main(int argc, char** argv)
 	UseSecondThoughts(false);
 	EXPECT(Choose({{"fire", 0}, {"fine", 30}}) == "fire" && Choose({{"day", 0}}) == "day" && !SecondThought(&was, &now));
 
+	// "Underline words it is unsure of": how far ahead the chosen word is, and the note of it for the page
+	{
+		auto Sure = [](std::initializer_list<Guess> guesses, std::initializer_list<Ours> others) {
+			const char* ours[16];
+			float chances[16];
+			char* words[16];
+			unsigned short scores[16];
+			char out[72];
+			long n = 0, m = 0;
+			for (const Guess& g : guesses)
+				words[n] = (char*) g.fWord, scores[n++] = g.fScore;
+			for (const Ours& o : others)
+				ours[m] = o.fWord, chances[m++] = o.fChance;
+			double ahead = 0;
+			ForgetWordBefore();
+			ChooseWord(words, scores, n, out, sizeof(out), m > 0 ? ours : nullptr, chances, m, nullptr, nullptr, nullptr, &ahead);
+			return ahead;
+		};
+		EXPECT(Sure({{"day", 0}, {"dry", 200}}, {}) == kNotWeighed);
+		if (kInk)
+		{
+			// (both readers sure of one word; each sure of another; capitals and marks are no other word)
+			EXPECT(Sure({{"day", 0}, {"dry", 300}}, {{"day", -0.1f}, {"dry", -8}}) > kUnsureAhead);
+			EXPECT(Sure({{"clay", 0}, {"day", 60}}, {{"day", -0.9f}, {"clay", -1.0f}}) <= kUnsureAhead);
+			EXPECT(Sure({{"day", 0}, {"Day", 5}, {"day.", 9}}, {{"day", -0.1f}}) > kUnsureAhead);
+		}
+		NoteSureness("off", 0);
+		EXPECT(!TakeDoubt("off"));					// the underline is off: nothing is noted
+		UseUnsureMarks(true);
+		NoteSureness("Day", 0);
+		NoteSureness("sun", kUnsureAhead + 1);
+		EXPECT(TakeDoubt("day") && !TakeDoubt("day"));		// the page's capital; once
+		EXPECT(!TakeDoubt("sun") && !TakeDoubt("son"));
+		for (int i = 0; i < 9; i++)
+			NoteSureness(i == 4 ? "old" : "new", 0);		// only the last four are kept
+		EXPECT(!TakeDoubt("old") && TakeDoubt("new"));
+		NoteSureness("to", 0);
+		NoteSureness("to", kUnsureAhead + 1);				// the newest says
+		EXPECT(!TakeDoubt("to"));
+		UseUnsureMarks(false);
+		EXPECT(!TakeDoubt("new"));
+	}
+
 	printf("word chooser: %d failures\n", failures);
 	return failures != 0;
 }

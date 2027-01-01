@@ -49,6 +49,9 @@ hpRun := func() begin
 	if readers then
 		call hpCheck with ("the " & readers.overview & " page (" & NumberStr(readers.height) & " high) opens",
 			readers <> dev and call hpOpens with (readers), "it did not");
+	local unsure := (GetGlobalVar('|HostDeveloper:host|)).unsurePanel;
+	if unsure then
+		call hpCheck with ("the " & unsure.overview & " page (" & NumberStr(unsure.height) & " high) opens", call hpOpens with (unsure), "it did not");
 	// more rows than fit: split, every part opening
 	local items := [];
 	for i := 1 to 20 do

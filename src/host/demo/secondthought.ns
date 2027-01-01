@@ -83,8 +83,8 @@ call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin		// "Daniel" in ADB ke
         call stCheck with ("a word replaced is no longer doubted", StrEqual(v.text, "so ton, not on") and not HostDoubtfulWord());
         call waitFor with ("secondthought: the underline gone from the screen", func() call stDots with (now) = 0, func() begin
           call stCheck with ("the underline gone from the screen", call stDots with (now) = 0);
-          // a word doubted whose readings the machine then lets go (it keeps
-          // the last 40 words'): the mark goes with them
+          // the machine keeps the readings of its last 40 words: a doubted
+          // word keeps its own, and its mark, beyond them
           SetKeyView(v, StrLen(v.text));		// (the word goes to the caret: the end)
           HostSecondThought("on", "no", "to");
           call stWrite with ("to", 250, "so ton, not on to", func(v) begin
@@ -94,12 +94,9 @@ call walkSetup with ([2, 0, 45, 34, 14, 37], func() begin		// "Daniel" in ADB ke
             correctInfo.max := 1;
             call stWrite with ("no", 250, "so ton, not on to no", func(v) begin
               correctInfo.max := keep;
-              call stCheck with ("its readings gone, it is no longer doubted", not HostDoubtfulWord());
-              call waitFor with ("secondthought: that underline gone from the screen", func() call stDots with (gone) = 0, func() begin
-                call stCheck with ("that underline gone from the screen", call stDots with (gone) = 0);
-                Print("secondthought: done, " & NumberStr(stFailures) & " failed");
-                HostQuit();
-              end, 10);
+              call stCheck with ("still doubted, its readings kept", HostDoubtfulWord() and call stDots with (gone) > 2 and correctInfo:Find(v, StrLen("so ton, not ")));
+              Print("secondthought: done, " & NumberStr(stFailures) & " failed");
+              HostQuit();
             end);
           end);
         end, 10);

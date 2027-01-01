@@ -49,6 +49,7 @@ add_library(recognition STATIC
     RosRecognizer.cpp
     RecogTrace.cpp
     WordChooser.cpp
+    WordExamples.cpp
     WordReader.cpp
     RosettaCalls.cpp
     RosStrokes.cpp

@@ -17,6 +17,7 @@
 #include "Unicode.h"
 #include "WRecDomain.h"		// kWRecInk
 #include "WordReader.h"
+#include "WordExamples.h"
 
 
 // ROM 0x00077bb0 EncodeUnitID__FP11TUnitPublic
@@ -113,8 +114,10 @@ MakeWordInfo(TUnitPublic* unit)
 		SetLength(words, 0);
 	}
 	// HOST ONLY (WordReader.h): the ink our own reader kept of the word, to
-	// learn from once it has been left or put right (HostLearnSettledWords)
-	else if (InkWordReader() != nil && InkWordReader()->fKept != nil && InkWordReader()->fKept(unit->StartTime()))
+	// learn from once it has been left or put right (HostLearnSettledWords), or
+	// it waits to be kept as an example (WordExamples.h)
+	else if ((InkWordReader() != nil && InkWordReader()->fKept != nil && InkWordReader()->fKept(unit->StartTime()))
+		  || HostExampleWaiting(unit->StartTime()))
 		SetFrameSlot(info, RefVar(Intern((char*) "hostInkWord")), RefVar(MAKEINT((long) (unit->StartTime() & 0x1fffffff))));
 	return info;
 }

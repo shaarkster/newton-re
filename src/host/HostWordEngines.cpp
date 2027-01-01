@@ -9,6 +9,7 @@
 #include "HostWordEngines.h"
 #include "WordEngines.h"
 #include "WordChooser.h"
+#include "WordExamples.h"
 #include "WordReader.h"
 #include "RecogTrace.h"
 #include "HostInkReader.h"
@@ -157,6 +158,47 @@ FHostUseSecondThoughts(RefArg /*rcvr*/, RefArg on)
 	return NILREF;
 }
 
+// HostUseUnsureMarks(on): words the chooser is unsure of are underlined
+static Ref
+FHostUseUnsureMarks(RefArg /*rcvr*/, RefArg on)
+{
+	UseUnsureMarks(NOTNIL(on));
+	return NILREF;
+}
+
+// HostSureness(word, sure): as if the chooser had chosen it, unsure when `sure` is nil (a test's)
+static Ref
+FHostSureness(RefArg /*rcvr*/, RefArg word, RefArg sure)
+{
+	char text[72];
+	ConvertFromUnicode(GetCString(word), text, kMacRomanEncoding, 71);
+	text[71] = 0;
+	NoteSureness(text, NOTNIL(sure) ? kUnsureAhead + 1 : 0);
+	return NILREF;
+}
+
+// HostKeepExamples(on): underlined words are kept with their ink (WordExamples.h)
+static Ref
+FHostKeepExamples(RefArg /*rcvr*/, RefArg on)
+{
+	HostKeepExamples(NOTNIL(on));
+	return NILREF;
+}
+
+// HostExamplesCount(): the underlined words kept (a test's: the sample of the others is by chance)
+static Ref
+FHostExamplesCount(RefArg /*rcvr*/)
+{
+	return MAKEINT(HostExamplesCount());
+}
+
+// HostExamplesNoted(): the words whose ink has been noted (a test's)
+static Ref
+FHostExamplesNoted(RefArg /*rcvr*/)
+{
+	return MAKEINT(HostExamplesNoted());
+}
+
 // HostRescueInk(on): with "Rosetta + Ink", our reader is shown what Rosetta
 // leaves as ink too (recognition/WordReader.h)
 static Ref
@@ -226,6 +268,7 @@ static Ref
 FHostForgetInk(RefArg /*rcvr*/)
 {
 	HostInkForget();
+	HostExamplesForget();
 	return NILREF;
 }
 
@@ -372,6 +415,11 @@ HostInstallWordEngines(void)
 		{ "HostWordChooserTitle", (void*) FHostWordChooserTitle, 0 },
 		{ "HostUseWordChooser", (void*) FHostUseWordChooser, 1 },
 		{ "HostUseSecondThoughts", (void*) FHostUseSecondThoughts, 1 },
+		{ "HostUseUnsureMarks", (void*) FHostUseUnsureMarks, 1 },
+		{ "HostSureness", (void*) FHostSureness, 2 },
+		{ "HostKeepExamples", (void*) FHostKeepExamples, 1 },
+		{ "HostExamplesCount", (void*) FHostExamplesCount, 0 },
+		{ "HostExamplesNoted", (void*) FHostExamplesNoted, 0 },
 		{ "HostRescueInk", (void*) FHostRescueInk, 1 },
 		{ "HostSecondThought", (void*) FHostSecondThought, 3 },
 		{ "HostDoubtfulWord", (void*) FHostDoubtfulWord, 0 },

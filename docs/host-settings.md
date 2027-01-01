@@ -271,13 +271,20 @@ In Prefs, **Handwriting Readers**, each only where newton has what it needs (the
 - **Suggest for the word before** (experimental): when the next word makes the
   one before it doubtful, that word gets a dotted underline.  Nothing is
   changed: a double tap shows the suggestion first.
+- **Underline words it is unsure of** (with the next one under **Unsure Words (experimental)**; on a 240x320 screen they are a page of their own): a dotted line under a word that may be read
+  wrong; a double tap on it shows the other guesses.  Most wrong words get one,
+  and some right words do too.  It is gray without *Rosetta + Ink*.
+- **Keep examples of my handwriting**: keeps the underlined words and a few others
+  on this machine, each with its ink, the guesses and the word on the page, at most
+  2,000; with the underline off, only a few.  Nothing is sent anywhere.  **Forget my handwriting** removes them.  It is
+  gray without *Rosetta + Ink*.
 - **Read words left as ink** (experimental): a word Rosetta gives up on stays
   as ink.  This lets the ink reader try it, and write it when it is sure
   enough.  Drawings are nearly always left alone.
 - **Learn my handwriting** (experimental): the ink reader learns from the words
   written, and from those put right.  It takes some hundred words to show.
   What it learns is kept on this machine only: numbers, neither the ink nor the
-  words.  **Forget my handwriting** removes it.
+  words (examples are a setting of their own).  **Forget my handwriting** removes it.
 - **Use my letters to help check words** (experimental): the writer writes each letter and
   number twice on a page, **My Letters**.  *Rosetta + Ink* then compares its closest
   guesses, drawn in those letters, with what was written.  It is gray with any other

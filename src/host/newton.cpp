@@ -229,6 +229,7 @@
 #include "HostFontProvider.h"
 #include "HostWordEngines.h"
 #include "HostInkReader.h"
+#include "WordExamples.h"
 #include "HostInkLetters.h"
 #include "HostTablet.h"
 #include "HostCard.h"
@@ -1470,6 +1471,11 @@ main(int argc, char** argv)
 		// (and the letters the writer wrote: HostInkLetters.h)
 		snprintf(path, sizeof(path), "%s.letters", storeFile);
 		remove(path);
+		// (and the examples of the writer's hand: WordExamples.h)
+		snprintf(path, sizeof(path), "%s.examples", storeFile);
+		remove(path);
+		snprintf(path, sizeof(path), "%s.examples.new", storeFile);
+		remove(path);
 	}
 	HostSetStoreFile(storeFile);
 	if (flashSize == 0)
@@ -1488,6 +1494,7 @@ main(int argc, char** argv)
 	HostMailSetKeyFile(storeFile);			// (the mail passwords' key, kept beside the store)
 	HostInkReaderSetFile(storeFile);		// (what our handwriting reader learnt, kept beside the store)
 	HostInkLettersSetFile(storeFile);		// (and the writer's own letters)
+	HostExamplesSetFile(storeFile);			// (and the examples of the writer's hand)
 	HostDeveloperSetReportFile(storeFile);	// (the Developer panel's profile written beside the store)
 	if (gWindowed)
 	{

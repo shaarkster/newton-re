@@ -16,6 +16,7 @@
 #include "WordInfo.h"		// kWordInfoIsInk
 #include "CorrectInfo.h"
 #include "WordChooser.h"
+#include "WordExamples.h"
 #include "WordReader.h"
 #include "RecogTrace.h"
 #include "WordList.h"
@@ -63,6 +64,7 @@
 #include "Interpreter.h"
 #include "NewtonMemory.h"
 #include "host/RomBugs.h"
+#include <ctype.h>
 #include <string.h>
 
 
@@ -145,7 +147,8 @@ TParagraphView::Constructor(RefArg context, TView* parent)
 // HOST ONLY: the words the chooser doubts (SuggestWordBefore, MarkDoubtfulWord),
 // each underlined with a dotted line until it is dealt with: its view (never a
 // view that is gone: the destructor forgets its marks), where it is and what it
-// is.  The oldest goes when there is no room for another.
+// is.  The machine keeps the readings of a marked word beside those of its last
+// forty (DoOverflowLearning).  The oldest goes when there is no room for another.
 const long		kMostDoubtfulLength = 72;	// characters of a word, at most
 struct DoubtfulWord
 {
@@ -153,9 +156,38 @@ struct DoubtfulWord
 	long					fStart, fLength;
 	UniChar					fText[kMostDoubtfulLength + 1];
 };
-const long		kMostDoubtful = 16;
+const long		kMostDoubtful = 200;	// (some 1,200 words of writing and more)
 static DoubtfulWord	gDoubtful[kMostDoubtful];
 static long		gDoubtfulCount = 0;
+static Boolean	gDealtWith = false;		// a marked word has been, and is not yet learnt (SettleWords)
+
+static void		SettleWords(const TView* busy, long from, long to);
+
+// HOST ONLY: the doubted word being typed over or put right letter by letter
+// (FollowRepair): where it now is, its ink's key, and what it was read as
+static struct
+{
+	const TParagraphView*	fView;		// nil for none
+	long					fStart, fStop;
+	unsigned long			fKey;
+	long					fCount;		// of the readings, the one it had first
+	char					fReadings[10][kWordReaderMaxLength];
+} gRepair;
+
+Boolean	HostAnyDoubtful(void)		{ return gDoubtfulCount > 0; }
+
+Boolean
+HostIsDoubtful(RefArg info)
+{
+	if (gDoubtfulCount == 0)
+		return false;
+	const long id = RINT(RefVar(GetFrameSlotRef(info, RSSYMid)));
+	const long start = RINT(RefVar(GetFrameSlotRef(info, RSSYMstart))), stop = RINT(RefVar(GetFrameSlotRef(info, RSSYMstop)));
+	for (long i = 0; i < gDoubtfulCount; i++)
+		if (gDoubtful[i].fView->fId == id && gDoubtful[i].fStart >= start && gDoubtful[i].fStart < stop)
+			return true;
+	return false;
+}
 
 static void
 ForgetDoubtful(long i)
@@ -190,6 +222,8 @@ TParagraphView::~TParagraphView()
 	for (long i = gDoubtfulCount - 1; i >= 0; i--)		// HOST ONLY
 		if (gDoubtful[i].fView == this)
 			ForgetDoubtful(i);
+	if (gRepair.fView == this)
+		gRepair.fView = nil;
 	RefVar last(GetFrameSlot(RefVar(gVarFrame), RSSYMlasttextchanged));
 	if (EQRef(last, fContext))
 		SetFrameSlot(RefVar(gVarFrame), RSSYMlasttextchanged, RefVar(NILREF));
@@ -6106,6 +6140,8 @@ TParagraphView::HandleReplaceText(RefArg cmd)
 	RefVar tabs(ExtractTabStopsArray(frame));
 	RefVar correctInfo(ExtractCorrectInfo(frame));
 	RefVar myTabs(Tabs());
+	if (gDealtWith)
+		SettleWords(this, offset, offset + removed);		// HOST ONLY
 	Boolean removedHasTab = false;
 	if (inserted != 0)
 	{
@@ -6134,6 +6170,7 @@ TParagraphView::HandleReplaceText(RefArg cmd)
 		offset = textLength;
 	if (offset + removed > textLength)
 		removed = textLength - offset;
+	FollowRepair(cmd, offset, removed, inserted, correctInfo);		// HOST ONLY
 	RefVar undo;
 	Boolean postUndo = CommandIndexParameter(cmd, 4) != 0;
 	if (postUndo)
@@ -6577,6 +6614,8 @@ TParagraphView::WordCommand(RefArg cmd)
 				TView* caret = gRootView->fCaretView;
 				if (UsingSecondThoughts() && caret != nil && caret->DerivedFrom(clParagraphView))
 					((TParagraphView*) caret)->SuggestWordBefore(RINT(RefVar(GetFrameSlot(spec, RSSYMinsertoffset))), text);
+				if (caret != nil && caret->DerivedFrom(clParagraphView))
+					((TParagraphView*) caret)->MarkIfUnsure(RINT(RefVar(GetFrameSlot(spec, RSSYMinsertoffset))), text);
 				HostLearnSettledWords();
 				CommandSetResult(cmd, 1);
 				RestoreRemoteForCorrector(remote);
@@ -6600,6 +6639,7 @@ TParagraphView::WordCommand(RefArg cmd)
 				AddWordInfo(this, offset, offset + length, unit);
 			if (UsingSecondThoughts())
 				SuggestWordBefore(offset, text);
+			MarkIfUnsure(offset, text);
 			HostLearnSettledWords();
 			CommandSetResult(cmd, 1);
 			handled = true;
@@ -6651,9 +6691,21 @@ WordStillThere(TView* view, long start, long stop, const UniChar* word)
 // kWordsBeforeLearning words ago or more, whose ink our own reader kept, are
 // given to it to learn from as they now stand: left alone, or put right.
 // One edited since is not on the list (OffsetCorrectionInfo), or is passed over.
+// One underlined as doubtful waits until the writer has dealt with it, and is then
+// taken with the next change of a text, though not one of the word itself (the
+// characters `from` to `to` of `busy`): another may be picked for it yet.
 void
 HostLearnSettledWords(void)
 {
+	SettleWords(nil, 0, 0);
+}
+
+
+static void
+SettleWords(const TView* busy, long from, long to)
+{
+	const Boolean dealtWith = gDealtWith;
+	gDealtWith = false;
 	const SWordReader* reader = InkWordReader();
 	if (reader == nil || reader->fLearn == nil)
 		return;
@@ -6661,15 +6713,24 @@ HostLearnSettledWords(void)
 	RefVar infos(GetFrameSlotRef(list, RSSYMinfo));
 	RefVar slot(Intern((char*) "hostInkWord"));
 	const long ripe = Length(infos) - kWordsBeforeLearning;
-	for (long i = 0; i < ripe; i++)
+	RefVar doubted(Intern((char*) "hostDoubted"));
+	for (long i = 0; i < (dealtWith ? Length(infos) : ripe); i++)
 	{
 		RefVar info(GetArraySlotRef(infos, i));
 		RefVar key(GetFrameSlotRef(info, slot));
-		if (!ISINT(key))
+		if (!ISINT(key) || (i >= ripe && ISNIL(RefVar(GetFrameSlotRef(info, doubted)))) || HostIsDoubtful(info))
 			continue;
+		if (busy != nil && RINT(RefVar(GetFrameSlotRef(info, RSSYMid))) == busy->fId
+		 && RINT(RefVar(GetFrameSlotRef(info, RSSYMstart))) < to && from < RINT(RefVar(GetFrameSlotRef(info, RSSYMstop))))
+		{
+			gDealtWith = dealtWith;
+			continue;
+		}
 		SetFrameSlot(info, slot, RefVar(NILREF));		// (once)
-		if (reader->fKept == nil || !reader->fKept((unsigned long) RINT(key)))
-			continue;									// (learning turned off, or all forgotten, since)
+		const bool learning = reader->fKept != nil && reader->fKept((unsigned long) RINT(key));
+		const bool example = HostExampleWaiting((unsigned long) RINT(key));
+		if (!learning && !example)
+			continue;									// (turned off, or all forgotten, since)
 		RefVar words(GetFrameSlotRef(info, RSSYMwords));
 		if (ISNIL(words) || Length(words) == 0 || TestWordInfoFlags(info, kWordInfoIsInk))
 			continue;
@@ -6684,10 +6745,168 @@ HostLearnSettledWords(void)
 			continue;
 		ConvertFromUnicode(GetCString(word), text, kMacRomanEncoding, length);
 		text[length] = 0;
+		if (example)
+			HostExampleSettle((unsigned long) RINT(key), text);
+		if (!learning)
+			continue;
 		if (RecogTracing(kTraceRosetta))
 			fprintf(stderr, "reader: %.0f ms: %s learns \"%s\"\n", RecogTraceMs(), reader->fName, text);
 		reader->fLearn((unsigned long) RINT(key), text);
 	}
+}
+
+
+// The letters of one to be changed, taken out or put in to make the other of it,
+// capitals apart
+static long
+LettersApart(const char* one, const char* other)
+{
+	long row[kWordReaderMaxLength];
+	const long count = (long) strlen(other);
+	for (long j = 0; j <= count; j++)
+		row[j] = j;
+	for (long i = 1; one[i - 1] != 0; i++)
+	{
+		long corner = row[0];
+		row[0] = i;
+		for (long j = 1; j <= count; j++)
+		{
+			long least = corner + (tolower((unsigned char) one[i - 1]) != tolower((unsigned char) other[j - 1]));
+			corner = row[j];
+			if (row[j] + 1 < least)
+				least = row[j] + 1;
+			if (row[j - 1] + 1 < least)
+				least = row[j - 1] + 1;
+			row[j] = least;
+		}
+	}
+	return row[count];
+}
+
+
+// The repaired word as it now stands given to the ink reader to learn from, and
+// kept as an example, with the ink it was written in.  Not when it may be another
+// word than was written: further than half its letters from every reading, or
+// without the punctuation read at its end (or with some that was not).
+static void
+FinishRepair(void)
+{
+	TParagraphView* view = (TParagraphView*) gRepair.fView;
+	gRepair.fView = nil;
+	const long start = gRepair.fStart, length = gRepair.fStop - start;
+	if (view == nil || length <= 0 || length >= kWordReaderMaxLength)
+		return;
+	RefVar all(view->Text());
+	if (start + length > (long) Ustrlen(GetCString(all)))
+		return;
+	RefVar word(MakeString((const UniChar*) BinaryData(all) + start, length));
+	const UniChar* chars = GetCString(word);
+	for (long i = 0; i < length; i++)
+		if (IsWhiteSpace(chars[i]) || chars[i] == 0xF701)
+			return;
+	if (!WordStillThere(view, start, start + length, chars))
+		return;
+	char text[kWordReaderMaxLength];
+	ConvertFromUnicode(chars, text, kMacRomanEncoding, length);
+	text[length] = 0;
+	const char* first = gRepair.fReadings[0];
+	const char end = text[length - 1], was = first[strlen(first) - 1];
+	if (end != was && (ispunct((unsigned char) end) || ispunct((unsigned char) was)))
+		return;
+	bool like = false;
+	for (long i = 0; i < gRepair.fCount && !like; i++)
+	{
+		const long other = (long) strlen(gRepair.fReadings[i]);
+		like = 2 * LettersApart(text, gRepair.fReadings[i]) <= (length > other ? length : other);
+	}
+	if (!like)
+		return;
+	HostExampleSettle(gRepair.fKey, text, true);
+	const SWordReader* reader = InkWordReader();
+	if (reader == nil || reader->fLearn == nil || reader->fKept == nil || !reader->fKept(gRepair.fKey))
+		return;
+	if (RecogTracing(kTraceRosetta))
+		fprintf(stderr, "reader: %.0f ms: %s learns \"%s\", put right\n", RecogTraceMs(), reader->fName, text);
+	reader->fLearn(gRepair.fKey, text);
+}
+
+
+// HOST ONLY: the text is about to change (HandleReplaceText).  A change within a
+// doubted word that brings no reading with it - typing over it, or the corrector's
+// letters - loses the machine's word info, and with it which ink the word was written
+// in: that is kept here until the word is finished, which the first change outside it
+// says (a space after it, the next word written).  A pick from the readings, an undo,
+// or the word written again brings its own info: not a repair.
+void
+TParagraphView::FollowRepair(RefArg cmd, long offset, long removed, long inserted, RefArg brought)
+{
+	RefVar inkWord(Intern((char*) "hostInkWord")), doubted(Intern((char*) "hostDoubted"));
+	const Boolean undoing = IsUndoCommand(cmd);
+	Boolean read = undoing;
+	if (NOTNIL(brought))
+	{
+		RefVar infos(GetFrameSlotRef(brought, RSSYMinfo));
+		for (long i = Length(infos) - 1; i >= 0; i--)
+		{
+			RefVar info(GetArraySlotRef(infos, i));
+			if (!ISINT(RefVar(GetFrameSlotRef(info, inkWord))))
+				continue;
+			read = true;
+			if (undoing && NOTNIL(RefVar(GetFrameSlotRef(info, doubted))))
+				SetFrameSlot(info, inkWord, RefVar(NILREF));	// (the doubted reading back: not the writer's word for it)
+		}
+	}
+	if (gRepair.fView != nil)
+	{
+		Boolean within = gRepair.fView == this && offset >= gRepair.fStart && offset + removed <= gRepair.fStop;
+		if (within && removed == 0 && inserted > 0)
+		{
+			RefVar text(CommandText(cmd));
+			const UniChar* chars = (const UniChar*) BinaryData(text);
+			if ((offset == gRepair.fStop && IsWhiteSpace(chars[0]))
+			 || (offset == gRepair.fStart && IsWhiteSpace(chars[inserted - 1])))
+				within = false;
+		}
+		if (within)
+		{
+			gRepair.fStop += inserted - removed;
+			if (read)
+				gRepair.fView = nil;
+			return;
+		}
+		if (gRepair.fView == this && offset < gRepair.fStop && offset + removed > gRepair.fStart)
+			gRepair.fView = nil;		// (taken out with what is beside it)
+		else
+			FinishRepair();
+	}
+	if (read)
+		return;
+	RefVar info(FindWordInfo(this, offset));
+	if (ISNIL(info) || ISNIL(RefVar(GetFrameSlotRef(info, doubted))))
+		return;
+	RefVar key(GetFrameSlotRef(info, inkWord));
+	const long start = RINT(RefVar(GetFrameSlotRef(info, RSSYMstart))), stop = RINT(RefVar(GetFrameSlotRef(info, RSSYMstop)));
+	if (!ISINT(key) || offset + removed <= start || offset + removed > stop)
+		return;
+	gRepair.fCount = 0;
+	RefVar words(GetFrameSlotRef(info, RSSYMwords));
+	const long count = ISNIL(words) ? 0 : Length(words);
+	for (long i = 0; i < count && gRepair.fCount < 10; i++)
+	{
+		RefVar word(GetNthWord(info, i));
+		const long length = IsString(word) ? Ustrlen(GetCString(word)) : 0;
+		if (length == 0 || length >= kWordReaderMaxLength)
+			continue;
+		char* reading = gRepair.fReadings[gRepair.fCount++];
+		ConvertFromUnicode(GetCString(word), reading, kMacRomanEncoding, length);
+		reading[length] = 0;
+	}
+	if (gRepair.fCount == 0)
+		return;
+	gRepair.fView = this;
+	gRepair.fStart = start;
+	gRepair.fStop = stop + inserted - removed;
+	gRepair.fKey = (unsigned long) RINT(key);
 }
 
 
@@ -6750,24 +6969,64 @@ TParagraphView::SuggestWordBefore(long offset, const UniChar* word)
 }
 
 
+// HOST ONLY (WordChooser.h): `word` has been written at `offset`; it is underlined
+// when the chooser was unsure of it
+void
+TParagraphView::MarkIfUnsure(long offset, const UniChar* word)
+{
+	if (!UsingUnsureMarks())
+		return;
+	RefVar text(Text());
+	const UniChar* chars = GetCString(text);
+	const long length = Ustrlen(chars), count = (long) Ustrlen(word);
+	while (offset >= 0 && offset < length && chars[offset] == ' ')		// (at the caret: the space put in with it)
+		offset++;
+	if (offset < 0 || count <= 0 || count >= kMostDoubtfulLength || offset + count > length)
+		return;
+	char written[kMostDoubtfulLength];
+	ConvertFromUnicode(word, written, kMacRomanEncoding, kMostDoubtfulLength - 1);
+	written[kMostDoubtfulLength - 1] = 0;
+	if (!TakeDoubt(written))
+		return;
+	MarkDoubtfulWord(offset, count);
+	if (RecogTracing(kTraceRosetta))
+		fprintf(stderr, "chooser: %.0f ms: \"%s\" is unsure: underlined\n", RecogTraceMs(), written);
+}
+
+
 // HOST ONLY: the word at `start` marked as doubtful (drawn by PostDraw on the
 // screen only: not in the text, never printed).  The mark stays until the word
-// is edited or replaced (AdjustDoubtfulWords), its other readings are no longer
-// kept (HostForgetDoubtsWithoutReadings), or the view goes.  Only a word whose
-// readings are kept: a double tap must have something to offer.
+// is edited or replaced (AdjustDoubtfulWords), or the view goes, however much is
+// written after it: its readings are kept as long.  Only a word that has readings:
+// a double tap must have something to offer.
 void
 TParagraphView::MarkDoubtfulWord(long start, long length)
 {
 	RefVar text(Text());
 	const UniChar* chars = GetCString(text);
-	if (start < 0 || length <= 0 || length > kMostDoubtfulLength || start + length > (long) Ustrlen(chars)
-	 || ISNIL(RefVar(FindWordInfo(this, start))))
+	if (start < 0 || length <= 0 || length > kMostDoubtfulLength || start + length > (long) Ustrlen(chars))
 		return;
+	RefVar info(FindWordInfo(this, start));
+	if (ISNIL(info))
+		return;
+	RefVar doubted(Intern((char*) "hostDoubted"));
+	SetFrameSlot(info, doubted, RefVar(TRUEREF));
 	for (long i = gDoubtfulCount - 1; i >= 0; i--)
 		if (gDoubtful[i].fView == this && gDoubtful[i].fStart == start)
 			ForgetDoubtful(i);
 	if (gDoubtfulCount == kMostDoubtful)
-		ForgetDoubtful(0);
+	{
+		// (not dealt with: an old word again as any other)
+		TParagraphView* view = (TParagraphView*) gDoubtful[0].fView;
+		RefVar old(FindWordInfo(view, gDoubtful[0].fStart));
+		if (NOTNIL(old))
+			SetFrameSlot(old, doubted, RefVar(NILREF));
+		Rect gone;
+		if (view->DoubtfulWordArea(0, &gone))
+			view->Dirty(&gone);
+		if (gDoubtfulCount == kMostDoubtful)
+			ForgetDoubtful(0);
+	}
 	DoubtfulWord* mark = &gDoubtful[gDoubtfulCount++];
 	mark->fView = this;
 	mark->fStart = start;
@@ -6794,7 +7053,10 @@ TParagraphView::AdjustDoubtfulWords(long offset, long removed, long inserted)
 		if (offset + removed <= mark->fStart)
 			mark->fStart += inserted - removed;
 		else if (offset < mark->fStart + mark->fLength)
+		{
 			ForgetDoubtful(i);
+			gDealtWith = true;
+		}
 	}
 }
 
@@ -6846,26 +7108,6 @@ TParagraphView::DoubtfulWordArea(long i, Rect* area)
 		return false;
 	}
 	return UnderlineArea(start, stop, area);
-}
-
-
-// HOST ONLY (DoOverflowLearning): the readings of the oldest words have gone;
-// a doubtful word among them is no longer marked - a double tap would no
-// longer offer the suggestion - and its underline is taken off the screen.
-void
-HostForgetDoubtsWithoutReadings(void)
-{
-	for (long i = gDoubtfulCount - 1; i >= 0; i--)
-	{
-		TParagraphView* view = (TParagraphView*) gDoubtful[i].fView;
-		const long start = gDoubtful[i].fStart;
-		if (NOTNIL(RefVar(FindWordInfo(view, start))))
-			continue;
-		Rect area;
-		if (view->UnderlineArea(start, start + gDoubtful[i].fLength, &area))
-			view->Dirty(&area);
-		ForgetDoubtful(i);
-	}
 }
 
 

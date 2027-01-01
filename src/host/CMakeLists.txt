@@ -1871,6 +1871,13 @@ set_tests_properties(host.NewtonSecondThought PROPERTIES TIMEOUT 90
                      PASS_REGULAR_EXPRESSION "secondthought: done, 0 failed"
                      FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
 
+# "Underline words it is unsure of": the word noted as unsure underlined on the page, a sure one not, none with it off
+add_test(NAME host.NewtonUnsureMarks COMMAND newton --display 320x480 --headless 60
+         --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/unsure.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+set_tests_properties(host.NewtonUnsureMarks PROPERTIES TIMEOUT 90
+                     PASS_REGULAR_EXPRESSION "unsure: done, 0 failed"
+                     FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+
 # "Words read by" and "Compare the readers" in the Developer panel, for
 # experiments (recognition/WordReader.h, docs/recognition/ink-reader.md): the
 # word chosen among both readers' readings, all of them logged, and a
@@ -1902,6 +1909,19 @@ if(NEWTON_INKREADER)
     set_tests_properties(host.NewtonLearnInk PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED inkreader_files
                          ENVIRONMENT "NEWTON_INKREADER=${CMAKE_BINARY_DIR}/recognition/tests/inkreader;NEWTON_TRACE_ROSETTA=1"
                          PASS_REGULAR_EXPRESSION "Ours learns \"oo\".*Ours learns \"oo\".*Ours learns \"to\".*learnink: done, 0 failed"
+                         FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
+
+    # (with the ink reader's files its pages are among those opened)
+    set_tests_properties(host.NewtonHostPages PROPERTIES FIXTURES_REQUIRED inkreader_files
+                         ENVIRONMENT "NEWTON_INKREADER=${CMAKE_BINARY_DIR}/recognition/tests/inkreader")
+
+    # "Keep examples of my handwriting": grey without both readers, a word kept once dealt with, forgotten, none with it off
+    add_test(NAME host.NewtonExamples COMMAND newton --display 320x480 --headless 90 --erase
+             --store ${CMAKE_CURRENT_BINARY_DIR}/examples.store
+             --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/examples.ns WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
+    set_tests_properties(host.NewtonExamples PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED inkreader_files
+                         ENVIRONMENT "NEWTON_INKREADER=${CMAKE_BINARY_DIR}/recognition/tests/inkreader"
+                         PASS_REGULAR_EXPRESSION "examples: done, 0 failed"
                          FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|!!! Exception")
 
     # "Use my letters to help check words": its line, its page - written in, a box emptied, the pages turned, forgotten - and what

@@ -71,12 +71,10 @@ for three seconds.  Now the chooser only suggests:
   or digit joined to it; punctuation beside it is fine), replaced by a pick
   (even of itself), undone, or its paragraph's view closed (leaving the note).
   Text changed before it moves the mark along (`AdjustDoubtfulWords`, from
-  `HandleReplaceText`).  The mark also goes, and its dots with it, when the
-  machine lets go of the word's readings (it keeps the last 40 words':
-  `DoOverflowLearning` calls `HostForgetDoubtsWithoutReadings`), since a double
-  tap could no longer offer the suggestion; a word without kept readings is
+  `HandleReplaceText`).  The machine keeps its readings as long, so that a double
+  tap still offers them ("Unsure words", below); a word without kept readings is
   never marked.  It is drawn on the screen
-  only (`PostDraw`, not when printing; never in the text).  Up to 16 marks at
+  only (`PostDraw`, not when printing; never in the text).  Up to 200 marks at
   once; `MarkDoubtfulWord` is for other checks to use too ("Check Handwriting
   Context").
 
@@ -102,6 +100,32 @@ What it gains, the same writer's words on the Boox and the Move, 12 to 20 Decemb
 
 Before it was held to words met in English it made "captain" "cqptai7" and "every" "eœny": a word after
 a word that is none is judged by how common it is alone, which is more than after most words.
+
+## Unsure words
+
+"Underline words it is unsure of" (`hostMarkUnsure`, under Unsure Words
+on the Handwriting Readers page, off at first; with "Rosetta + Ink" only, since it needs both readers) puts the
+dots of "Second thoughts" under a word the chooser was unsure of.  Unsure: the
+chosen word's value is no more than `kUnsureAhead` (3.0) over the best other word's,
+capitals and marks apart (`ChooseInkGuess`'s `ahead`), or the two readers' words were
+not weighed together (Rosetta left ink, or the ink reader read nothing).  The word is
+not changed and its readings keep their order.  A mark stays until
+the word is picked (even the same one) or edited, or its view goes: the Newton keeps the
+readings of its last 40 words, and now those of marked words beside them
+(`DoOverflowLearning`), up to 200, the oldest going first.  This holds for the marks of
+"Second thoughts" too.
+
+The limit was set on every other word of the owner's 713 to mark 1 in 10 there, then
+measured on words not used (2026-12-28; `ahead` of the words as read, no learning):
+
+| Words | Underlined | Of the wrong ones | Underlined words that were wrong |
+|---|---|---|---|
+| the owner's other half, 356 | 7% | 8 of 18 | 31% |
+| 30 other writers, 1,764 | 17% | 70% | 52% |
+| two notes, 98 and 122 | 7% and 11% | 3 of 6 and 7 of 11 | 43% and 54% |
+
+A hand the network does not know so gets about 1 word in 6 marked.  ctests
+`recognition.WordChooser` (the values) and `host.NewtonUnsureMarks` (the page).
 
 ## The counts
 

@@ -1,0 +1,153 @@
+// "Keep examples of my handwriting" (recognition/WordExamples.h): ctest host.NewtonExamples.
+//
+//   NEWTON_INKREADER=<folder> build/host/host/newton --erase --store /tmp/x.store \
+//       --display 320x480 --headless 90 --script src/host/demo/examples.ns
+//
+// The two lines under "Unsure Words" are indented, and grey until "Rosetta + Ink" is
+// picked.  With it words are written ("on", which the two readers disagree on: underlined);
+// none is kept in the file until the writer has dealt with it, however many follow; one
+// picked in the corrector is, with the next word; so is one typed over with a word like
+// it, not one with quite another.  "Forget my handwriting" removes
+// the file, and with the setting off nothing more is kept.  A word written first in a
+// password's line is never noted, nor underlined.
+// Needs the ink reader's files, the small ones of recognition.InkReader.
+//
+// Prints "examples: <step>: ok" or "FAILED", and "examples: done, N failed".
+
+HostInclude("common.ns");			// tapAt, waitFor, walkSetup
+HostInclude("walkhelpers.ns");		// findView
+HostInclude("apphelpers.ns");		// tapCentre, tapPrefsItem
+HostInclude("penhelpers.ns");		// penWriteWord
+
+exFailures := 0;
+
+exCheck := func(what, ok)
+  begin
+    if not ok then exFailures := exFailures + 1;
+    Print("examples: " & what & (if ok then ": ok" else ": FAILED"));
+  end;
+
+exPrefsIcon := func() if GetRoot().extrasDrawer.viewCObject then
+  call findView with (GetRoot().extrasDrawer, func(v) v.target and v.target.fentry
+    and v.target.fentry.app = 'preferenceRoll);
+
+exPanel := func(done) begin
+  call tapAt with (20, 460);				// Extras
+  call waitFor with ("examples: the Prefs icon", func() call exPrefsIcon with (), func() begin
+    call tapCentre with (call exPrefsIcon with ());
+    call waitFor with ("examples: Prefs", func() GetRoot().preferenceRoll.viewCObject, func() begin
+      call tapPrefsItem with (GetGlobalVar('|HostDeveloper:host|).readersPanel.overview);
+      call waitFor with ("examples: the panel", func() call findView with (GetRoot(), func(v) v.bothSwitch and v.viewCObject), done, 30);
+    end, 30);
+  end, 30);
+end;
+
+// the words written so far, as the list of them has it
+exCount := func() Length(correctInfo.info);
+
+// so many words written, each when the one before is on the page
+exWritten := 0;
+exWrite := func(n, done)
+  if n = 0 then call done with ()
+  else begin
+    local was := call exCount with ();
+    local at := exWritten;
+    exWritten := exWritten + 1;
+    call penWriteWord with ("on", 20 + (at mod 4) * 75, 100 + (at div 4) * 60);
+    IdleStrokes();
+    call waitFor with ("examples: word " & NumberStr(at + 1), func() call exCount with () > was, func() call exWrite with (n - 1, done), 30);
+  end;
+
+// the underlined word taken out and `letters` typed in its place, one by one; the caret at the end after it
+exType := func(letters) begin
+  local info;
+  foreach w in correctInfo.info do if w.hostDoubted and w.hostInkWord then info := w;
+  local at := info.start;
+  local view := call findView with (GetRoot(), func(v) v.viewCObject and BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text)
+    and correctInfo:Find(v, at) = info);
+  view:HandleInsertItems({insertItems: "", insertOffset: at, replaceChars: info.stop - at, addSpace: nil});
+  for i := 0 to StrLen(letters) - 1 do
+    view:HandleInsertItems({insertItems: SubStr(letters, i, 1), insertOffset: at + i, replaceChars: 0, addSpace: nil});
+end;
+
+// a word written in a password's line (wordsby.ns's)
+exPassword := func(done) begin
+  local slip := BuildContext({_proto: @179, viewBounds: {left: 20, top: 250, right: 300, bottom: 400}, viewJustify: 0,	// protoFloatNGo
+    stepChildren: [{_proto: @189, label: "Password", viewBounds: {left: 8, top: 20, right: 270, bottom: 60},	// protoLabelInputLine
+      viewJustify: 0, passwordLine: true, role: 'exLine}]});
+  HostPasswordForm(true);
+  slip:Open();
+  local line;
+  foreach child in slip:ChildViewFrames() do if child.role = 'exLine then line := child.entryLine;
+  local box := line:GlobalBox();
+  call penWriteWord with ("on", box.left + 10, box.bottom - 6);
+  IdleStrokes();
+  call waitFor with ("examples: the password read", func() StrFilled(line.text), func() begin
+    call exCheck with ("a password's ink is not noted", HostExamplesNoted() = 0);
+    call exCheck with ("a password is not underlined", not HostDoubtfulWord());
+    slip:Close();
+    HostPasswordForm(nil);
+    call done with ();
+  end, 30);
+end;
+
+call walkSetup with ([2, 0, 45, 34, 14, 37], func()		// "Daniel" in ADB key codes
+  call exPanel with (func() begin
+    local box := call findView with (GetRoot(), func(v) v.bothSwitch = 'hostKeepExamples and v.viewCObject);
+    local edges := box:Parent():GlobalBox();
+    local title := call findView with (GetRoot(), func(v) v.unsureTitle and v.viewCObject);
+    local first := call findView with (GetRoot(), func(v) v.bothSwitch = 'hostMarkUnsure and v.viewCObject);
+    call exCheck with ("grey with Rosetta alone", box.grey and first.grey and not box.viewValue and box:GlobalBox().bottom <= edges.bottom);
+    call exCheck with ("indented under Unsure Words", StrEqual(title.text, "Unsure Words (experimental)")
+      and first:GlobalBox().left > title:GlobalBox().left and first:GlobalBox().top >= title:GlobalBox().bottom
+      and box:GlobalBox().left = first:GlobalBox().left and box:GlobalBox().top >= first:GlobalBox().bottom);
+    ScreenSnapshot("build/unsure-grey.pgm");
+    (call findView with (GetRoot(), func(v) v.wordsByPicker and v.viewCObject)):pickActionScript(1);
+    call exCheck with ("not grey with both", not box.grey and not first.grey);
+    RefreshViews();
+    ScreenSnapshot("build/unsure-panel.pgm");
+    GetRoot().preferenceRoll:Close();
+    call waitFor with ("examples: Prefs closed", func() not GetRoot().preferenceRoll.viewCObject, func() begin
+      HostUseWordsBy(1);
+      HostUseUnsureMarks(true);
+      HostKeepExamples(true);
+      call exPassword with (func() call exWrite with (10, func() begin
+        call exCheck with ("none before it has settled", HostExamplesCount() = 0);
+        call exCheck with ("each plain word's ink noted", HostExamplesNoted() = 10);
+        call exWrite with (4, func() begin
+          call exCheck with ("none before it is dealt with", HostExamplesCount() = 0 and HostDoubtfulWord());
+          // the first looked at in the corrector, and the same word picked
+          local info := correctInfo.info[0];
+          (call findView with (GetRoot(), func(v) v.viewCObject and BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text)
+            and correctInfo:Find(v, info.start) = info)):HandleInsertItems({insertItems: DeepClone(info), insertOffset: info.start,
+              replaceChars: info.stop - info.start, addSpace: nil});
+          call exCheck with ("another pick may follow", HostExamplesCount() = 0);
+          SetKeyView(call findView with (GetRoot(), func(v) v.viewCObject and BAnd(v.viewClass, 0xFFFF) = 81 and IsString(v.text) and correctInfo:Find(v, 0)), 99);
+          call exWrite with (1, func() call waitFor with ("examples: kept", func() HostExamplesCount() > 0, func() begin
+            call exCheck with ("kept once dealt with", HostExamplesCount() = 1);
+            HostUseWordChooser(true);				// (nothing before it: unsure of "on" again)
+            call exWrite with (1, func() begin
+            call exType with ("table");
+            HostUseWordChooser(true);
+            call exWrite with (1, func() begin
+            call exCheck with ("typed over with quite another: not kept", HostExamplesCount() = 1);
+            call exType with ("ono");
+            call exCheck with ("not before it is finished", HostExamplesCount() = 1);
+            call exWrite with (1, func() begin
+            call exCheck with ("typed over with none of the guesses: kept", HostExamplesCount() = 2);
+            HostForgetInk();
+            call exCheck with ("forgotten", HostExamplesCount() = 0);
+            HostKeepExamples(nil);
+            call exWrite with (6, func() begin
+              call exCheck with ("off, none is kept", HostExamplesCount() = 0);
+              Print("examples: done, " & NumberStr(exFailures) & " failed");
+              HostQuit();
+            end);
+            end);
+            end);
+            end);
+          end, 10));
+        end);
+      end));
+    end, 10);
+  end));

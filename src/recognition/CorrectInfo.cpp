@@ -905,12 +905,19 @@ DoOverflowLearning(RefArg list)
 		return;
 	ClearEmptyEntries(list);
 	RefVar info(GetFrameSlotRef(list, RSSYMinfo));
-	while (RINT(max) <= Length(info))
+	// HOST ONLY: words underlined as doubtful are not counted and stay, so that a
+	// double tap still has their readings (TParagraphView::MarkDoubtfulWord)
+	long doubtful = 0;
+	for (long i = HostAnyDoubtful() ? Length(info) - 1 : -1; i >= 0; i--)
+		doubtful += HostIsDoubtful(RefVar(GetArraySlotRef(info, i)));
+	while (RINT(max) <= Length(info) - doubtful && Length(info) > doubtful)
 	{
+		long i = 0;
 		RefVar oldest(GetArraySlotRef(info, 0));
+		while (doubtful > 0 && HostIsDoubtful(oldest))
+			oldest = GetArraySlotRef(info, ++i);
 		DoEntryLearning(oldest, 0);
-		ArrayRemoveCount(info, 0, 1);
-		HostForgetDoubtsWithoutReadings();		// HOST ONLY (TParagraphView::MarkDoubtfulWord)
+		ArrayRemoveCount(info, i, 1);
 	}
 }
 

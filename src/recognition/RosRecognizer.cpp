@@ -24,6 +24,7 @@
 #include "Interpreter.h"	// GetVariable
 #include "RecogTrace.h"
 #include "WordChooser.h"
+#include "WordExamples.h"
 #include "WordReader.h"
 #include "host/HostPasswordForm.h"
 #include "UserTasks.h"		// Sleep
@@ -245,6 +246,8 @@ AskWordReaders(TRosRecognizer* self, TWRecUnit* unit, char** words, UniChar* sco
 		waiting += asked[i].fState == kWordReaderWaiting;
 		if (asked[i].fState == kWordReaderWaiting && asked[i].fReader->fKeep != nil)
 			asked[i].fReader->fKeep(self->GetStartTime(unit));
+		if (asked[i].fState == kWordReaderWaiting && by == kWordsByBoth && asked[i].fReader == InkWordReader())
+			HostExampleInk(self->GetStartTime(unit), points, counts, (long) strokes);		// (before they are freed)
 	}
 	free(points);
 	free(counts);
@@ -692,9 +695,16 @@ RosRecCheckWords(char** words, UniChar* scores, ULong strokes, ULong count)
 		for (long i = 0; answered && i < answer.fCount; i++)
 			ours[i] = answer.fWords[i];
 		char chosen[kWordReaderMaxLength];
+		double ahead = kNotWeighed;
 		Boolean other = ChooseWord(words, scores, (long) count, chosen, sizeof(chosen),
 								   answered ? ours : nil, answer.fChances, answered ? answer.fCount : 0,
-								   answered ? answer.fCut : nil, answered ? InkWordReader() : nil, answered ? answer.fHeights : nil);
+								   answered ? answer.fCut : nil, answered ? InkWordReader() : nil, answered ? answer.fHeights : nil, &ahead);
+		if (both && HaveWordChooser())
+		{
+			NoteSureness(chosen, ahead);		// (for the underline)
+			HostExampleGuesses(self->GetStartTime(target), UsingUnsureMarks() && ahead <= kUnsureAhead,
+							   words, scores, (long) count, ours, answer.fChances, answered ? answer.fCount : 0, chosen);
+		}
 		if (RosTracing())
 			fprintf(stderr, "chooser: %.0f ms: \"%s\" %s \"%s\" after \"%s\", %.0f ms\n", RecogTraceMs(), words[0],
 					other ? "->" : "kept", chosen, before, RecogTraceMs() - start);
