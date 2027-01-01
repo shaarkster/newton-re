@@ -9,6 +9,19 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2027-01-01: Finding NCX by itself
+
+The "Network" connection's address slip lists the computers announcing
+`_newton-dock._tcp` (`docs/comms/README.md`, "The Network connection").
+
+- NCX publishes the service while it listens and stops when the link ends (read
+  in its source, `EthernetEndpoint.mm`), so it is found only while it waits.
+- `HostDNSSD.cpp`'s mDNS question now takes the service asked for; the printers'
+  lookup is unchanged.  Desktops are looked for by that question alone.
+- Tried only against a stand-in on 127.0.0.1.  NOT YET: the real NCX, the
+  link's multicast path for desktops, Android, Windows; the T-Deck's two
+  changed sources compile, the board's build was not made.
+
 ## 2027-01-01: The Dock's "Network" connection
 
 newton-re docks over TCP with nothing to install (`docs/comms/README.md`, "The

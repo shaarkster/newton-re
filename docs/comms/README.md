@@ -412,8 +412,21 @@ over TCP with a desktop that listens, with nothing to install
   read before the next `newtdock`, so the second stays in the socket where
   `sbav` counts it.
 
-ctests `host.NewtonDockNCX` (docks by tapping Connect), `host.NewtonDockNetwork`
-and `.restart` (the list, the slip, a closed port).
+While the "Address" slip is open it lists the computers that announce
+`_newton-dock._tcp`, as NCX does while it waits for a Newton; tapping one
+fills in its address and port.  `HostDockLook` (`host/HostWifi.cpp`) asks
+`HostDNSSDDesktops` (`print/host/dnssd`), which puts the printers' one-shot
+mDNS question on the link on every host - no platform browse, and no listener
+on port 5353.  A look takes 1.5 s and another follows 2 s later; a computer
+that has not answered two in a row leaves the list.  The address taken is the
+one the answer came from, not an A record's.  Nothing is connected to without
+Save and Connect.  Names come from the network: at most 63 bytes, control
+characters replaced, cut to 20 characters on the slip.
+
+ctests `host.NewtonDockNCX` (finds the stand-in, chooses it, docks by tapping
+Connect), `host.NewtonDockNetwork` and `.restart` (the list, the slip, a closed
+port, computers coming and going).  `tools/dock/mdnsstandin.py` announces on
+127.0.0.1 only; the slip is pointed at it by the host frame's `askAt`.
 
 **A livelock seen under load (a host bug, fixed).** While the Connection
 application's docker was working - its world forked by `DoConnection`, or

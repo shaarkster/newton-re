@@ -517,7 +517,8 @@ Where the binaries-to-text work left off (`docs/rom-free/README.md`,
   'gpwd'.  A real NCX backs up and restores over TCP
   (`docs/comms/README.md`, "The desktop connection"); NOT YET tried: NCX over
   localhost:3679, with the Dock's "Network" connection, and with a newton on a
-  device.  Finding NCX on the network by itself is next.
+  device.  Its slip's list of the computers found has met only a
+  stand-in.
 - armcpu: frames in a code binary; protocol parts through the CPU (every
   protocol part among the fixtures is the NIE's); a partly re-expressed
   package (NativeEntry's fast path goes straight into the binary); a

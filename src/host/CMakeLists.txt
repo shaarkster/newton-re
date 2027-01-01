@@ -15,6 +15,8 @@ target_link_libraries(host_views PUBLIC hal_host_cellular)
 target_link_libraries(host_views PUBLIC comms_host_mail)
 # ... and the LoRa mesh engine's (hal/host/HostMesh.h)
 target_link_libraries(host_views PUBLIC hal_host_mesh)
+# ... and the look for desktops that take a dock (print/host/dnssd/HostDNSSD.h)
+target_link_libraries(host_views PUBLIC print_host_dnssd)
 # ... and the GPS receiver's (hal/host/HostGPS.h), on serial port 2 or the external one
 target_link_libraries(host_views PUBLIC hal_host_gps hal_host_serial)
 
@@ -594,7 +596,8 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
     set_tests_properties(host.NewtonDockNCX PROPERTIES TIMEOUT 240 PASS_REGULAR_EXPRESSION "ncx.py: done .0." FAIL_REGULAR_EXPRESSION "WRONG|FAILED|waited in vain|fell over")
     # the Dock's "Network" connection in its list (comms/host/HostDock.ns)
     add_test(NAME host.NewtonDockNetwork
-             COMMAND newton --display 320x480 --serial-port none --headless 220
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/../tools/dock/mdnsstandin.py
+                     --spawn $<TARGET_FILE:newton> --display 320x480 --serial-port none --headless 220
                      --erase --store ${CMAKE_CURRENT_BINARY_DIR}/dock-network.store
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock-network.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)

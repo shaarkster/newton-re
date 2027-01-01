@@ -80,6 +80,24 @@ int		HostDNSSDQueryMDNS(int milliseconds);
 // `from` the address each came from, network order).  ==> printers found.
 int		HostDNSSDTakeMDNSAnswers(const unsigned char* const* packets, const int* sizes, const unsigned long* from, int count);
 
+// A desktop that takes a Newton's dock over TCP: NCX announces itself as
+// _newton-dock._tcp while it waits for one.
+typedef struct HostDNSSDDesktop
+{
+	char	fName[64];			// the instance's name (the computer's)
+	char	fAddress[16];		// the IPv4 address its answer came from
+	int		fPort;
+	int		fMisses;			// looks in a row it has not answered
+} HostDNSSDDesktop;
+
+// One look for desktops, on a thread of its own, by the mDNS question on
+// every host (askAt, "A.B.C.D:PORT", asks there in place of the link: the
+// tests' stand-in; nil or "": the link).  ==> -1 while a look is going (one
+// started now if none was), else how many are known, copied to `out`.  One
+// that has not answered two looks in a row is forgotten; `fresh` forgets all
+// that were known before.
+int		HostDNSSDDesktops(const char* askAt, int fresh, HostDNSSDDesktop* out, int room);
+
 #ifdef __cplusplus
 }
 #endif

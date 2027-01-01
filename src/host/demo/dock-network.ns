@@ -73,6 +73,9 @@ dnwSlip := func() begin
 end;
 
 DefGlobalVar('|HostDock:host|, dnwHost);
+// the slip looks where the stand-ins are (tools/dock/mdnsstandin.py), never
+// on the network
+dnwHost.askAt := HostGetEnv("DOCK_LOOK_NONE");
 dnwApp:Close();
 dnwApp:ConnectionPrefsWrite('type, dnwKey);
 dnwApp:Open();
@@ -97,6 +100,48 @@ dnwSlips := func() begin
 	local n := 0;
 	foreach v in GetRoot():ChildViewFrames() do if v.hostDockSlip then n := n + 1;
 	n
+end;
+
+// the desktops looked for: two found, one of them gone, none at all
+dnwRows := func() begin
+	local slip := call dnwSlip with ();
+	if not slip or not slip.found then return nil;
+	local shown := [];
+	for i := 0 to 2 do
+		if Visible(slip:FoundRow(i)) then AddArraySlot(shown, slip:FoundRow(i).text);
+	shown
+end;
+dnwHas := func(rows, text) begin
+	local has := nil;
+	foreach row in rows do if StrPos(row, text, 0) = 0 then has := true;
+	has
+end;
+dnwLook := func() begin
+	dnwHost.askAt := HostGetEnv("DOCK_LOOK_TWO");
+	dnwHost:EditAddress();
+	call waitFor with ("dock-network: two found",
+		func() begin local r := call dnwRows with (); r and Length(r) = 2 end,
+		func() begin
+			local rows := call dnwRows with ();
+			call dnwCheck with (call dnwHas with (rows, "Studio v2.1 (127.0.0.1)"), "a computer found, by name");
+			call dnwCheck with (call dnwHas with (rows, "Chris" & Chr(0x2019) & "s very long co... (127.0.0.1)"), "a long name, not ASCII, cut");
+			dnwHost.askAt := HostGetEnv("DOCK_LOOK_ONE");
+			call waitFor with ("dock-network: one gone",
+				func() begin local r := call dnwRows with (); r and Length(r) = 1 end,
+				func() begin
+					call dnwCheck with (call dnwHas with (call dnwRows with (), "Studio v2.1"), "one that has gone leaves the list");
+					dnwHost.askAt := HostGetEnv("DOCK_LOOK_NONE");
+					call waitFor with ("dock-network: none",
+						func() begin local r := call dnwRows with (); r and Length(r) = 0 end,
+						func() begin
+							call dnwCheck with (StrPos((call dnwSlip with ()):Child('looking).text, "No computer found", 0) = 0, "none found, and said so");
+							(call dnwSlip with ()):Close();
+							dnwHost:SetAddress("192.168.0.255", 65535);
+							Print("dock-network: done");
+							HostQuit();
+						end, 100);
+				end, 100);
+		end, 100);
 end;
 
 // each tap takes effect once the machine gets to it, so each is waited for
@@ -124,9 +169,7 @@ dnwRefused := func()
 						func() (call dnwSlips with ()) = 0,
 						func() begin
 							call dnwCheck with (true, "the slip closes with the Dock's");
-							dnwHost:SetAddress("192.168.0.255", 65535);
-							Print("dock-network: done");
-							HostQuit();
+							call dnwLook with ();
 						end, 100);
 				end, 100);
 				end, 100);

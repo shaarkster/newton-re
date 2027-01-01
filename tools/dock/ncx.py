@@ -21,7 +21,8 @@ Usage
 
 Inputs / outputs
     Listens on a free port of 127.0.0.1, which the newton finds in the
-    environment variable DOCK_PORT.  Prints each step; exits 1 (and stops the
+    environment variable DOCK_PORT - or by asking for NCX where DOCK_LOOK
+    says (mdnsstandin.py).  Prints each step; exits 1 (and stops the
     newton) at the first that is not as it should be.  Every step waits for the
     one before, none for a time: the limits are for a Newton that no longer
     answers.
@@ -39,6 +40,7 @@ from dock import DockSession  # noqa: E402
 import newtondes  # noqa: E402
 import nsof  # noqa: E402
 from nsof import Symbol  # noqa: E402
+from mdnsstandin import announce      # noqa: E402 (beside this file)
 
 SOUP = "ncx.py test"
 ENTRIES = 20
@@ -241,7 +243,8 @@ def main():
     args = ap.parse_args()
     with socket.create_server(("127.0.0.1", 0)) as listener:
         listener.settimeout(TIMEOUT)
-        newton = subprocess.Popen(args.spawn, env=dict(os.environ, DOCK_PORT=str(listener.getsockname()[1])))
+        newton = subprocess.Popen(args.spawn, env=dict(os.environ, DOCK_PORT=str(listener.getsockname()[1]),
+                                                   DOCK_LOOK=announce([("NCX stand-in", listener.getsockname()[1])])))
         try:
             sessions(listener)
             status = newton.wait(timeout=TIMEOUT)

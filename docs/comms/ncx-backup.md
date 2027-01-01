@@ -13,8 +13,9 @@ only a stand-in (`tools/dock/ncx.py`) has been used so far.
    it waits for a Newton only in a new window.
 3. On newton-re, open Dock from Extras and choose **Network** under "Connect
    via".
-4. Tap **Address**, give the Mac's IP address (port 3679 unless you changed
-   it), and tap **Save**.
+4. Tap **Address**.  With NCX waiting, the Mac should appear in the list:
+   tap it, then **Save**.  If it does not, give its IP address (port 3679
+   unless you changed it) and tap **Save**.
 5. Tap **Connect**, then press Backup or Restore in NCX.
 
 Things to know:

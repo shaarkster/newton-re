@@ -178,7 +178,7 @@ TakeInjected(const char* list)
 	Where the host has no browse of its own - a Linux where avahi-browse is missing or finds nothing
 	(the reMarkable found no printer), ESP-IDF (the T-Deck Pro) - the question is put on the
 	local link through the host's own sockets: a "legacy unicast" mDNS query
-	(RFC 6762 6.7) for _ipp._tcp.local's PTR records, sent to 224.0.0.251:5353
+	(RFC 6762 6.7) for a service's PTR records (_ipp._tcp.local's), sent to 224.0.0.251:5353
 	from a port of our own, so every responder answers to that port and
 	nothing listens on 5353 (which the host's own responder may hold).  The
 	answers' SRV, TXT and A records make each printer's URI; what an answer
@@ -207,6 +207,7 @@ struct MDNSHost
 
 struct MDNSState
 {
+	const char*		fService;		// "_ipp._tcp.local": whose instances are taken
 	MDNSInstance	fInstances[32];
 	int				fInstanceCount;
 	MDNSHost		fHosts[32];
@@ -319,13 +320,13 @@ Instance(MDNSState* state, const char* name)
 }
 
 
-// Whether a name is an instance of the IPP service ("<label>._ipp._tcp.local").
+// Whether a name is an instance of the service ("<label>._ipp._tcp.local").
 static int
-IsIPPInstance(const char* name)
+IsInstance(const char* name, const char* serviceName)
 {
-	size_t length = strlen(name), service = strlen(kIPPService);
+	size_t length = strlen(name), service = strlen(serviceName);
 	return length > service + 1 && name[length - service - 1] == '.' && name[length - service - 2] != '\\'
-		&& SameName(name + length - service, kIPPService);
+		&& SameName(name + length - service, serviceName);
 }
 
 
@@ -388,16 +389,16 @@ TakeAnswer(MDNSState* state, const unsigned char* packet, int size, uint32_t fro
 			return;
 		const unsigned char* data = packet + offset;
 		char other[256];
-		if (type == kMDNS_PTR && SameName(name, kIPPService))
+		if (type == kMDNS_PTR && SameName(name, state->fService))
 		{
-			if (ReadName(packet, size, offset, other, sizeof(other)) > 0 && IsIPPInstance(other))
+			if (ReadName(packet, size, offset, other, sizeof(other)) > 0 && IsInstance(other, state->fService))
 			{
 				MDNSInstance* instance = Instance(state, other);
 				if (instance != NULL && instance->fFrom == 0)
 					instance->fFrom = from;
 			}
 		}
-		else if (type == kMDNS_SRV && length > 6 && IsIPPInstance(name))
+		else if (type == kMDNS_SRV && length > 6 && IsInstance(name, state->fService))
 		{
 			MDNSInstance* instance = Instance(state, name);
 			if (instance != NULL && ReadName(packet, size, offset + 6, other, sizeof(other)) > 0)
@@ -409,7 +410,7 @@ TakeAnswer(MDNSState* state, const unsigned char* packet, int size, uint32_t fro
 					instance->fFrom = from;
 			}
 		}
-		else if (type == kMDNS_TXT && IsIPPInstance(name))
+		else if (type == kMDNS_TXT && IsInstance(name, state->fService))
 		{
 			MDNSInstance* instance = Instance(state, name);
 			if (instance != NULL)
@@ -433,6 +434,21 @@ TakeAnswer(MDNSState* state, const unsigned char* packet, int size, uint32_t fro
 }
 
 
+// an instance's own label, its escapes undone
+static void
+Label(const char* s, char* out, size_t size)
+{
+	size_t n = 0;
+	for (; *s != 0 && *s != '.' && n + 1 < size; s++)
+	{
+		if (*s == '\\' && s[1] != 0)
+			s++;
+		out[n++] = *s;
+	}
+	out[n] = 0;
+}
+
+
 // The printers the state knows enough of: an SRV record and an address.
 static int
 TakePrinters(MDNSState* state)
@@ -451,16 +467,7 @@ TakePrinters(MDNSState* state)
 			continue;
 		HostDNSSDPrinter printer;
 		memset(&printer, 0, sizeof(printer));
-		// the name is the instance's own label, its escapes undone
-		const char* s = instance->fName;
-		size_t n = 0;
-		for (; *s != 0 && *s != '.' && n + 1 < sizeof(printer.fName); s++)
-		{
-			if (*s == '\\' && s[1] != 0)
-				s++;
-			printer.fName[n++] = *s;
-		}
-		printer.fName[n] = 0;
+		Label(instance->fName, printer.fName, sizeof(printer.fName));
 		const unsigned char* a = (const unsigned char*) &address;
 		char text[32];
 		snprintf(text, sizeof(text), "%u.%u.%u.%u", a[0], a[1], a[2], a[3]);
@@ -478,6 +485,7 @@ HostDNSSDTakeMDNSAnswers(const unsigned char* const* packets, const int* sizes, 
 {
 	static MDNSState state HOST_LARGE_STATIC;
 	memset(&state, 0, sizeof(state));
+	state.fService = kIPPService;
 	for (int i = 0; i < count; i++)
 		TakeAnswer(&state, packets[i], sizes[i], (uint32_t) from[i]);
 	return TakePrinters(&state);
@@ -550,17 +558,19 @@ Interfaces(uint32_t* addresses, int maxCount)
 // a lost datagram is common on Wi-Fi - the default route's alone would miss
 // a printer on Wi-Fi when the host's multicast route is another interface,
 // as Windows' often is a virtual adapter's) and the answers taken for
-// `milliseconds`.
+// `milliseconds`.  `one`, when given, is asked in place of the group.
 static void
-AskRound(MDNSSocket s, MDNSState* state, const unsigned char* query, int length, unsigned char* packet, int packetSize, int milliseconds)
+AskRound(MDNSSocket s, MDNSState* state, const unsigned char* query, int length, unsigned char* packet, int packetSize, int milliseconds, const struct sockaddr_in* one)
 {
 	uint32_t interfaces[16];
-	int interfaceCount = Interfaces(interfaces, 16);
+	int interfaceCount = one != NULL ? 0 : Interfaces(interfaces, 16);
 	struct sockaddr_in group;
 	memset(&group, 0, sizeof(group));
 	group.sin_family = AF_INET;
 	group.sin_port = htons(5353);
 	group.sin_addr.s_addr = inet_addr("224.0.0.251");
+	if (one != NULL)
+		group = *one;
 	auto start = std::chrono::steady_clock::now();
 	int sent = 0;
 	for (;;)
@@ -612,10 +622,12 @@ struct MDNSQuery
 static std::mutex			gQueryLock;
 static MDNSQuery			gQuery HOST_LARGE_STATIC;
 
-int
-HostDNSSDQueryMDNS(int milliseconds)
+// The question for a service's instances and what their answers leave out,
+// into gQuery.fState; the caller holds gQueryLock.  Addresses are asked for
+// only when wanted.  ==> 0: it could not be asked.
+static int
+Ask(const char* service, const struct sockaddr_in* one, int milliseconds, int addresses)
 {
-	std::lock_guard<std::mutex> hold(gQueryLock);
 	MDNSState& state = gQuery.fState;
 	unsigned char* query = gQuery.fQuery;
 	const char** names = gQuery.fNames;
@@ -625,7 +637,7 @@ HostDNSSDQueryMDNS(int milliseconds)
 	if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
 		return 0;
 #endif
-	int found = 0;
+	int asked = 0;
 	MDNSSocket s = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s != MDNS_NO_SOCKET)
 	{
@@ -637,10 +649,11 @@ HostDNSSDQueryMDNS(int milliseconds)
 		if (bind(s, (const struct sockaddr*) &any, sizeof(any)) == 0)
 		{
 			memset(&state, 0, sizeof(state));
-			names[0] = kIPPService;
+			state.fService = service;
+			names[0] = service;
 			types[0] = kMDNS_PTR;
 			int length = MakeQuery(query, (int) sizeof(gQuery.fQuery), names, types, 1);
-			AskRound(s, &state, query, length, gQuery.fPacket, (int) sizeof(gQuery.fPacket), milliseconds * 2 / 3);
+			AskRound(s, &state, query, length, gQuery.fPacket, (int) sizeof(gQuery.fPacket), milliseconds * 2 / 3, one);
 			// what the answers left out asked for by name
 			int count = 0;
 			for (int i = 0; i < state.fInstanceCount && count + 2 <= 64; i++)
@@ -655,10 +668,10 @@ HostDNSSDQueryMDNS(int milliseconds)
 			{
 				length = MakeQuery(query, (int) sizeof(gQuery.fQuery), names, types, count);
 				if (length > 0)
-					AskRound(s, &state, query, length, gQuery.fPacket, (int) sizeof(gQuery.fPacket), milliseconds / 3);
+					AskRound(s, &state, query, length, gQuery.fPacket, (int) sizeof(gQuery.fPacket), milliseconds / 3, one);
 			}
 			count = 0;
-			for (int i = 0; i < state.fInstanceCount && count < 64; i++)
+			for (int i = 0; addresses && i < state.fInstanceCount && count < 64; i++)
 			{
 				MDNSInstance* instance = &state.fInstances[i];
 				int known = !instance->fHaveSRV;
@@ -672,16 +685,24 @@ HostDNSSDQueryMDNS(int milliseconds)
 			{
 				length = MakeQuery(query, (int) sizeof(gQuery.fQuery), names, types, count);
 				if (length > 0)
-					AskRound(s, &state, query, length, gQuery.fPacket, (int) sizeof(gQuery.fPacket), milliseconds / 3);
+					AskRound(s, &state, query, length, gQuery.fPacket, (int) sizeof(gQuery.fPacket), milliseconds / 3, one);
 			}
-			found = TakePrinters(&state);
+			asked = 1;
 		}
 		MDNSClose(s);
 	}
 #if defined(_WIN32)
 	WSACleanup();
 #endif
-	return found;
+	return asked;
+}
+
+
+int
+HostDNSSDQueryMDNS(int milliseconds)
+{
+	std::lock_guard<std::mutex> hold(gQueryLock);
+	return Ask(kIPPService, NULL, milliseconds, 1) ? TakePrinters(&gQuery.fState) : 0;
 }
 
 
@@ -1024,4 +1045,90 @@ HostDNSSDResolve(const char* name, HostDNSSDPrinter* printer, int milliseconds)
 		std::this_thread::sleep_for(std::chrono::milliseconds(50));
 	}
 	return HostDNSSDFind(name, printer);
+}
+
+
+/*------------------------------------------------------------------------------
+	D e s k t o p s   t h a t   t a k e   a   d o c k
+
+	The question alone, on every host: the platforms' browses are not needed
+	for it, and one answering at all is one the host can reach.  The address is
+	the one the answer came from, not an A record's - a computer with several
+	gives them all, not all of them reachable from here.
+------------------------------------------------------------------------------*/
+
+enum { kDesktops = 8, kLookMilliseconds = 1500 };
+
+static HostDNSSDDesktop	gDesktops[kDesktops];
+static int					gDesktopCount = 0;
+static int					gLook = 0;			// 0 none, 1 going, 2 ended and not yet taken
+
+
+// one look, and what it found put beside what was known
+static void
+LookForDesktops(struct sockaddr_in one, int toOne)
+{
+	std::lock_guard<std::mutex> query(gQueryLock);
+	int asked = Ask("_newton-dock._tcp.local", toOne ? &one : NULL, kLookMilliseconds, 0);
+	std::lock_guard<std::mutex> hold(gLock);
+	for (int i = 0; i < gDesktopCount; i++)
+		gDesktops[i].fMisses++;
+	for (int i = 0; asked && i < gQuery.fState.fInstanceCount; i++)
+	{
+		const MDNSInstance* instance = &gQuery.fState.fInstances[i];
+		if (!instance->fHaveSRV || instance->fPort == 0 || instance->fFrom == 0)
+			continue;
+		HostDNSSDDesktop desktop;
+		memset(&desktop, 0, sizeof(desktop));
+		Label(instance->fName, desktop.fName, sizeof(desktop.fName));
+		const unsigned char* a = (const unsigned char*) &instance->fFrom;
+		snprintf(desktop.fAddress, sizeof(desktop.fAddress), "%u.%u.%u.%u", a[0], a[1], a[2], a[3]);
+		desktop.fPort = instance->fPort;
+		int at = 0;
+		while (at < gDesktopCount && strcmp(gDesktops[at].fName, desktop.fName) != 0)
+			at++;
+		if (at < kDesktops)
+		{
+			gDesktops[at] = desktop;
+			if (at == gDesktopCount)
+				gDesktopCount++;
+		}
+	}
+	int kept = 0;
+	for (int i = 0; i < gDesktopCount; i++)
+		if (gDesktops[i].fMisses < 2)
+			gDesktops[kept++] = gDesktops[i];
+	gDesktopCount = kept;
+	gLook = 2;
+}
+
+
+int
+HostDNSSDDesktops(const char* askAt, int fresh, HostDNSSDDesktop* out, int room)
+{
+	std::lock_guard<std::mutex> hold(gLock);
+	if (gLook == 1)
+		return -1;
+	if (gLook == 2 && !fresh)
+	{
+		int count = gDesktopCount < room ? gDesktopCount : room;
+		memcpy(out, gDesktops, count * sizeof(*out));
+		gLook = 0;
+		return count;
+	}
+	if (fresh)
+		gDesktopCount = 0;
+	struct sockaddr_in one;
+	memset(&one, 0, sizeof(one));
+	unsigned a, b, c, d, port;
+	int toOne = askAt != NULL && sscanf(askAt, "%u.%u.%u.%u:%u", &a, &b, &c, &d, &port) == 5;
+	if (toOne)
+	{
+		one.sin_family = AF_INET;
+		one.sin_port = htons((unsigned short) port);
+		one.sin_addr.s_addr = htonl((a << 24) | (b << 16) | (c << 8) | d);
+	}
+	gLook = 1;
+	std::thread(LookForDesktops, one, toOne).detach();
+	return -1;
 }

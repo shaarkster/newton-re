@@ -59,12 +59,44 @@ dockNCXOnce := func(andThen) begin
 		end, 100);
 end;
 
-if not GetGlobalVar('|HostDock:host|):SetAddress("127.0.0.1", Floor(StringToNumber(HostGetEnv("DOCK_PORT")))) then
-	Print("dock-ncx: FAILED: the address was refused");
+// The computer is found by the address slip and chosen there; then Connect.
 dockNCXApp:ConnectionPrefsWrite('type, '|HostDock:newton-re|);
+dockNCXHost := GetGlobalVar('|HostDock:host|);
+dockNCXHost.askAt := HostGetEnv("DOCK_LOOK");
+dockNCXSlip := func() begin
+	local found := nil;
+	foreach v in GetRoot():ChildViewFrames() do if v.hostDockSlip then found := v;
+	found
+end;
+dockNCXChosen := func()
+	call waitFor with ("dock-ncx: Save",
+		func() (call dockNCXSlip with ()) = nil,
+		func() begin
+			if dockNCXHost:Settings().port <> Floor(StringToNumber(HostGetEnv("DOCK_PORT")))
+					or not StrEqual(dockNCXHost:Settings().address, "127.0.0.1") then
+				Print("dock-ncx: FAILED: not the computer found: " & dockNCXHost:Settings().address);
+			dockNCXApp:Close();
+			call dockNCXOnce with (func()
+				call dockNCXOnce with (func() begin
+					Print("dock-ncx: done");
+					HostQuit();
+				end));
+		end, 200);
 
-call dockNCXOnce with (func()
-	call dockNCXOnce with (func() begin
-		Print("dock-ncx: done");
-		HostQuit();
-	end));
+dockNCXApp:Open();
+RefreshViews();
+dockNCXHost:EditAddress();
+call waitFor with ("dock-ncx: the computer found",
+	func() (call dockNCXSlip with ()) and (call dockNCXSlip with ()).found and Length((call dockNCXSlip with ()).found) > 0,
+	func() begin
+		RefreshViews();
+		local slip := call dockNCXSlip with ();
+		local row := slip:FoundRow(0):GlobalBox();
+		call tapAt with ((row.left + row.right) div 2, (row.top + row.bottom) div 2);
+		call waitFor with ("dock-ncx: the computer chosen",
+			func() StrLen((call dockNCXSlip with ()):Child('address).entryLine.text) > 0,
+			func() begin
+				(call dockNCXSlip with ()):Save();
+				call dockNCXChosen with ();
+			end, 200);
+	end, 200);

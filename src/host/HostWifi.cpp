@@ -5,6 +5,8 @@
 */
 
 #include "HostWifi.h"
+#include "HostUTF8.h"
+#include "print/host/dnssd/HostDNSSD.h"
 #include "Frames.h"
 #include "ObjectHeap.h"
 #include "Interpreter.h"
@@ -219,6 +221,58 @@ FHostWifiStatus(RefArg /*rcvr*/)
 }
 
 
+/*------------------------------------------------------------------------------
+	HostDockLook(askAt, fresh), for the Dock's "Network" connection
+	(comms/host/HostDock.ns): one look for the desktops on the network that
+	take a dock (print/host/dnssd/HostDNSSD.h).  ==> nil while it is going,
+	else [{name, address, port}, ...].
+------------------------------------------------------------------------------*/
+
+// A name from the network made fit to show: no control characters, no half a
+// character where it was cut
+static void
+CleanName(char* name)
+{
+	size_t n = strlen(name);
+	size_t start = n;
+	while (start > 0 && (name[start - 1] & 0xC0) == 0x80)
+		start--;
+	if (start > 0 && (name[start - 1] & 0xC0) == 0xC0)
+	{
+		unsigned char lead = (unsigned char) name[start - 1];
+		size_t length = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
+		if (n - (start - 1) < length)
+			name[start - 1] = 0;
+	}
+	for (; *name != 0; name++)
+		if ((unsigned char) *name < 0x20 || *name == 0x7F)
+			*name = '?';
+}
+
+
+static Ref
+FHostDockLook(RefArg /*rcvr*/, RefArg askAt, RefArg fresh)
+{
+	char at[32];
+	HostUTF8Of(askAt, at, sizeof(at));
+	HostDNSSDDesktop desktops[8];
+	int count = HostDNSSDDesktops(at, NOTNIL(fresh), desktops, 8);
+	if (count < 0)
+		return NILREF;
+	RefVar list(AllocateArray(RSSYMarray, 0));
+	for (int i = 0; i < count; i++)
+	{
+		CleanName(desktops[i].fName);
+		RefVar one(AllocateFrame());
+		SetFrameSlot(one, RSSYMname, RefVar(HostStringOfUTF8(desktops[i].fName)));
+		SetFrameSlot(one, RefVar(Intern((char*) "address")), RefVar(HostStringOfUTF8(desktops[i].fAddress)));
+		SetFrameSlot(one, RefVar(Intern((char*) "port")), RefVar(MAKEINT(desktops[i].fPort)));
+		AddArraySlot(list, one);
+	}
+	return list;
+}
+
+
 void
 HostRegisterWifiFunctions(void)
 {
@@ -232,4 +286,5 @@ HostRegisterWifiFunctions(void)
 	SetFrameSlot(functions, RefVar(Intern((char*) "HostWifiRemember")), RefVar(MakeCFunction((void*) FHostWifiRemember, 2, nil)));
 	SetFrameSlot(functions, RefVar(Intern((char*) "HostWifiForget")), RefVar(MakeCFunction((void*) FHostWifiForget, 1, nil)));
 	SetFrameSlot(functions, RefVar(Intern((char*) "HostWifiStatus")), RefVar(MakeCFunction((void*) FHostWifiStatus, 0, nil)));
+	SetFrameSlot(functions, RefVar(Intern((char*) "HostDockLook")), RefVar(MakeCFunction((void*) FHostDockLook, 2, nil)));
 }

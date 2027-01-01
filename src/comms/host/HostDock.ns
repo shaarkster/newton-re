@@ -94,16 +94,31 @@
 		_proto: @179,							// protoFloater
 		viewFlags: 580,
 		hostDockSlip: true,
+		found: nil,
+		fresh: nil,
 		stepChildren: [
 			{_proto: @218, text: "Computer to dock with",				// protoStaticText
 			 viewBounds: {left: 8, top: 6, right: -8, bottom: 20}, viewJustify: 48,
 			 viewFont: {family: 'espy, face: 1, size: 10}},
+			// the computers found on the network (hidden until there are)
+			{_proto: @218, role: 'looking, text: "Looking for computers...",
+			 viewBounds: {left: 8, top: 22, right: -8, bottom: 36}, viewJustify: 48,
+			 viewFont: {family: 'espy, face: 0, size: 9}},
+			{_proto: @226, role: 'found0, text: "",						// protoTextButton
+			 viewBounds: {left: 8, top: 38, right: -8, bottom: 54}, viewJustify: 48,
+			 buttonClickScript: func() :Parent():Choose(0)},
+			{_proto: @226, role: 'found1, text: "",						// protoTextButton
+			 viewBounds: {left: 8, top: 56, right: -8, bottom: 72}, viewJustify: 48,
+			 buttonClickScript: func() :Parent():Choose(1)},
+			{_proto: @226, role: 'found2, text: "",						// protoTextButton
+			 viewBounds: {left: 8, top: 74, right: -8, bottom: 90}, viewJustify: 48,
+			 buttonClickScript: func() :Parent():Choose(2)},
 			{_proto: @189, role: 'address, label: "Address", indent: 56,	// protoLabelInputLine
-			 viewBounds: {left: 8, top: 26, right: -8, bottom: 44}, viewJustify: 48},
+			 viewBounds: {left: 8, top: 94, right: -8, bottom: 112}, viewJustify: 48},
 			{_proto: @189, role: 'port, label: "Port", indent: 56,
-			 viewBounds: {left: 8, top: 50, right: -8, bottom: 68}, viewJustify: 48},
+			 viewBounds: {left: 8, top: 118, right: -8, bottom: 136}, viewJustify: 48},
 			{_proto: @218, role: 'status, text: "",
-			 viewBounds: {left: 8, top: 74, right: -8, bottom: 102}, viewJustify: 48,
+			 viewBounds: {left: 8, top: 142, right: -8, bottom: 170}, viewJustify: 48,
 			 viewFont: {family: 'espy, face: 0, size: 9}},
 			{_proto: @226, text: "Save",							// protoTextButton
 			 viewBounds: {left: -128, top: -22, right: -76, bottom: -6}, viewJustify: 8388774,
@@ -117,7 +132,7 @@
 		// does it across)
 		viewSetupFormScript: func() begin
 			local p := GetAppParams();
-			viewBounds := RelBounds(0, p.appAreaTop + (p.appAreaHeight - 132) div 2, 216, 132);
+			viewBounds := RelBounds(0, p.appAreaTop + (p.appAreaHeight - 200) div 2, 216, 200);
 			inherited:?viewSetupFormScript();
 		end,
 
@@ -132,6 +147,35 @@
 			local settings := GetGlobalVar('|HostDock:host|):Settings();
 			SetValue(:Child('address).entryLine, 'text, Clone(settings.address));
 			SetValue(:Child('port).entryLine, 'text, NumberStr(settings.port));
+			for i := 0 to 2 do :FoundRow(i):Hide();
+			fresh := true;
+			:SetupIdle(100);
+		end,
+
+		// the look for computers goes on while the slip is open, and only then
+		viewIdleScript: func() begin
+			local computers := HostDockLook(GetGlobalVar('|HostDock:host|).askAt, fresh);
+			fresh := nil;
+			if not computers then return 200;
+			found := computers;
+			for i := 0 to 2 do
+				if i < Length(found) then begin
+					local name := found[i].name;
+					if StrLen(name) > 20 then name := SubStr(name, 0, 20) & "...";
+					SetValue(:FoundRow(i), 'text, name & " (" & found[i].address & ")");
+					:FoundRow(i):Show();
+				end else
+					:FoundRow(i):Hide();
+			SetValue(:Child('looking), 'text, if Length(found) = 0 then "No computer found: give its address."
+				else "Tap a computer, then Save.");
+			2000;
+		end,
+		FoundRow: func(i) :Child([ 'found0, 'found1, 'found2 ][i]),
+		Choose: func(i) begin
+			if found and i < Length(found) then begin
+				SetValue(:Child('address).entryLine, 'text, Clone(found[i].address));
+				SetValue(:Child('port).entryLine, 'text, NumberStr(found[i].port));
+			end;
 		end,
 
 		Child: func(role) begin
