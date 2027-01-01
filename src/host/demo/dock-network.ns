@@ -30,7 +30,7 @@ dnwApp:Open();
 dnwNames := dnwApp.desktopConnection.conntype.labelCommands;
 call dnwCheck with (call dnwHas with (dnwNames, "Network") and call dnwHas with (dnwNames, "TCP/IP"), "Connect via offers both");
 
-foreach bad in ["", "1.2.3", "1.2.3.4.5", "256.0.0.1", "1..2.3", "a.b.c.d", "1.2.3.4 "] do
+foreach bad in ["", "1.2.3", "1.2.3.4.5", "256.0.0.1", "1..2.3", "a.b.c.d", "1.2.3.4 ", "0.0.0.0", "255.255.255.255"] do
 	if dnwHost:SetAddress(bad, 3679) then call dnwCheck with (nil, "took the address " & bad);
 call dnwCheck with (not dnwHost:SetAddress("10.0.0.1", 0) and not dnwHost:SetAddress("10.0.0.1", 65536), "no port outside 1 to 65535");
 call dnwCheck with (dnwHost:SetAddress("10.1.2.3", 65535) and dnwHost:Settings().port = 65535, "a good address kept");
@@ -79,16 +79,58 @@ dnwApp:Open();
 RefreshViews();
 SetLength(dnwSaid, 0);
 
+// A computer that does not answer is a time-out while connecting; the same
+// code from a session under way is the Dock's to explain.  (The endpoint is
+// stood in for: the real one takes 30 s to give up.)
+dnwPassed := {error: nil};
+dnwEndpoint := {_proto: {ConnectionDone: func(error) dnwPassed.error := error}, connected: nil};
+dnwHost:Explain(dnwEndpoint, {address: "10.1.2.3", port: 3679});
+dnwEndpoint:ConnectionDone(-10021);
+call dnwCheck with (dnwPassed.error = 0 and Length(dnwSaid) = 1 and StrPos(dnwSaid[0], "Could not connect to 10.1.2.3 port 3679.", 0) = 0, "no answer: our message");
+dnwEndpoint.connected := true;
+dnwEndpoint:ConnectionDone(-10021);
+call dnwCheck with (dnwPassed.error = -10021 and Length(dnwSaid) = 1, "a session that stops: the Dock's own");
+SetLength(dnwSaid, 0);
+
+// how many address slips are open
+dnwSlips := func() begin
+	local n := 0;
+	foreach v in GetRoot():ChildViewFrames() do if v.hostDockSlip then n := n + 1;
+	n
+end;
+
 // each tap takes effect once the machine gets to it, so each is waited for
 dnwRefused := func()
 	call waitFor with ("dock-network: the refusal",
 		func() Length(dnwSaid) > 0 and not dnwApp.theEndpoint and not dnwApp.startingConnection,
 		func() begin
 			call dnwCheck with (Length(dnwSaid) = 1 and StrPos(dnwSaid[0], "Could not connect to 127.0.0.1 port 1.", 0) = 0, "a closed port: our message, once");
-			dnwHost:SetAddress("192.168.0.255", 65535);
-			Print("dock-network: done");
-			HostQuit();
-		end, 60);
+			// a second try, as good as the first, once the Dock is back
+			call waitFor with ("dock-network: the Dock again",
+				func() call dnwFind with (dnwApp, "Connect"),
+				func() begin
+			RefreshViews();
+			call dnwTap with (call dnwFind with (dnwApp, "Connect"));
+			call waitFor with ("dock-network: the second try",
+				func() Length(dnwSaid) > 1 and not dnwApp.theEndpoint and not dnwApp.startingConnection,
+				func() begin
+					call dnwCheck with (Length(dnwSaid) = 2, "a second try, the same message");
+					// the slip twice, then the Dock closed with it open
+					dnwHost:EditAddress();
+					dnwHost:EditAddress();
+					call dnwCheck with (call dnwSlips with () = 1, "one address slip, however often asked");
+					dnwApp:CloseOpenWindows(nil);
+					call waitFor with ("dock-network: closed",
+						func() (call dnwSlips with ()) = 0,
+						func() begin
+							call dnwCheck with (true, "the slip closes with the Dock's");
+							dnwHost:SetAddress("192.168.0.255", 65535);
+							Print("dock-network: done");
+							HostQuit();
+						end, 100);
+				end, 100);
+				end, 100);
+		end, 100);
 
 dnwSaved := func()
 	call waitFor with ("dock-network: Save",
@@ -97,7 +139,7 @@ dnwSaved := func()
 			call dnwCheck with (dnwHost:Settings().port = 1, "Save keeps it and closes the slip");
 			call dnwTap with (call dnwFind with (dnwApp, "Connect"));
 			call dnwRefused with ();
-		end, 30);
+		end, 100);
 
 dnwRefusedText := func()
 	call waitFor with ("dock-network: the bad address",
@@ -108,7 +150,7 @@ dnwRefusedText := func()
 			SetValue((call dnwSlip with ()):Child('port).entryLine, 'text, Clone("1"));
 			call dnwTap with (call dnwFind with (call dnwSlip with (), "Save"));
 			call dnwSaved with ();
-		end, 30);
+		end, 100);
 
 call dnwTap with (call dnwFind with (dnwApp, "Address"));
 call waitFor with ("dock-network: the slip",
@@ -120,4 +162,4 @@ call waitFor with ("dock-network: the slip",
 		SetValue(line, 'text, Clone("nonsense"));
 		call dnwTap with (call dnwFind with (call dnwSlip with (), "Save"));
 		call dnwRefusedText with ();
-	end, 30);
+	end, 100);

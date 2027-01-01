@@ -404,8 +404,10 @@ over TCP with a desktop that listens, with nothing to install
   store has the line) `callBeforeConnect` says why and never answers: given nil
   the Dock connects with the transport's own entry.
 - A connection refused or unreachable is kCommErrIncompatibleRemote, for which
-  the Dock speaks of an old desktop application; the line puts its own
-  `ConnectionDone` on the endpoint to say what happened.
+  the Dock speaks of an old desktop application, and one nobody answers times
+  out after 30 s, for which it says only that there was no response; the line
+  puts its own `ConnectionDone` on the endpoint to say what could not be
+  reached.
 - The desktop may send two commands in one segment.  The TCP tool stops each
   read before the next `newtdock`, so the second stays in the socket where
   `sbav` counts it.

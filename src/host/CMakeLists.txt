@@ -594,17 +594,17 @@ if(Python3_FOUND AND EXISTS ${CMAKE_SOURCE_DIR}/../fixtures/packages/fonts/monac
     set_tests_properties(host.NewtonDockNCX PROPERTIES TIMEOUT 240 PASS_REGULAR_EXPRESSION "ncx.py: done .0." FAIL_REGULAR_EXPRESSION "WRONG|FAILED|waited in vain|fell over")
     # the Dock's "Network" connection in its list (comms/host/HostDock.ns)
     add_test(NAME host.NewtonDockNetwork
-             COMMAND newton --display 320x480 --serial-port none --headless 60
+             COMMAND newton --display 320x480 --serial-port none --headless 220
                      --erase --store ${CMAKE_CURRENT_BINARY_DIR}/dock-network.store
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock-network.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
-    set_tests_properties(host.NewtonDockNetwork PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRESSION "dock-network: done" FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|Exception|did not start" FIXTURES_SETUP docknetwork)
+    set_tests_properties(host.NewtonDockNetwork PROPERTIES TIMEOUT 240 PASS_REGULAR_EXPRESSION "dock-network: done" FAIL_REGULAR_EXPRESSION "FAILED|waited in vain|Exception|did not start" FIXTURES_SETUP docknetwork)
     add_test(NAME host.NewtonDockNetwork.restart
-             COMMAND newton --display 320x480 --serial-port none --headless 60
+             COMMAND newton --display 320x480 --serial-port none --headless 220
                      --store ${CMAKE_CURRENT_BINARY_DIR}/dock-network.store
                      --script ${CMAKE_CURRENT_SOURCE_DIR}/demo/dock-network-restart.ns
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/..)
-    set_tests_properties(host.NewtonDockNetwork.restart PROPERTIES TIMEOUT 120 PASS_REGULAR_EXPRESSION "kept after a restart" FAIL_REGULAR_EXPRESSION "FAILED|Exception|did not start" FIXTURES_REQUIRED docknetwork)
+    set_tests_properties(host.NewtonDockNetwork.restart PROPERTIES TIMEOUT 240 PASS_REGULAR_EXPRESSION "kept after a restart" FAIL_REGULAR_EXPRESSION "FAILED|Exception|did not start" FIXTURES_REQUIRED docknetwork)
     # beaming: two newtons, their IR ports facing each other over a socket
     # (--ir-peer), one beams a note (Sharp IR) and the other receives it
     # into its In Box (tools/host/twonewtons.py runs both)

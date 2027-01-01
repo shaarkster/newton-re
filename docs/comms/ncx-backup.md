@@ -19,6 +19,11 @@ only a stand-in (`tools/dock/ncx.py`) has been used so far.
 
 Things to know:
 
+- **Back up only one newton-re per Mac, for now.**  Every newton-re answers the
+  same serial number, and NCX 3.1's source names its backup file by it: two
+  would probably share a file, and NCX might then order deleted what the other
+  lacks.  Before trying with a test newton, move its backup file out of NCX's
+  way.
 - After a connection ends, quit NCX and open it again before the next.
 - Do not press Backup or Sync with a Newton that lacks what the backup file
   holds (an empty one, say): restore it first.

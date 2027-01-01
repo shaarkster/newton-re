@@ -57,7 +57,11 @@
 			end else
 				return nil;
 		end;
-		if Length(bytes) = 4 then bytes;
+		// (0.0.0.0 would reach this machine itself, 255.255.255.255 everyone)
+		if Length(bytes) = 4 then begin
+			local sum := bytes[0] + bytes[1] + bytes[2] + bytes[3];
+			if sum > 0 and sum < 1020 then bytes;
+		end;
 	end,
 
 	// the address and port kept, if they can be; answers whether they were
@@ -117,6 +121,12 @@
 			inherited:?viewSetupFormScript();
 		end,
 
+		// (closed with the Dock, as its own slips are)
+		viewQuitScript: func() begin
+			GetRoot().Connection:RemoveOpenWindow(self);
+			inherited:?viewQuitScript();
+		end,
+
 		viewSetupDoneScript: func() begin
 			inherited:?viewSetupDoneScript();
 			local settings := GetGlobalVar('|HostDock:host|):Settings();
@@ -143,16 +153,27 @@
 		end,
 	},
 
-	EditAddress: func() BuildContext({_proto: addressSlip}):Open(),
+	// one slip only: an open one comes to the front
+	EditAddress: func()
+	begin
+		foreach v in GetRoot():ChildViewFrames() do
+			if v.hostDockSlip then return v:Open();
+		local slip := BuildContext({_proto: addressSlip});
+		slip:Open();
+		GetRoot().Connection:AddOpenWindow(slip);
+	end,
 
-	// The Dock's own words for a computer that refuses, or cannot be reached,
-	// are about an old desktop application: this connection says its own.
+	// The Dock's own words for a computer that refuses or cannot be reached are
+	// about an old desktop application, and for one that does not answer only
+	// that there was no response: this connection says its own.
 	Explain: func(endpoint, settings)
 	begin
 		endpoint.hostDockWhere := settings.address & " port " & NumberStr(settings.port);
 		endpoint.ConnectionDone := func(error)
 		begin
-			if error = -16010 then begin	// kCommErrIncompatibleRemote: the host TCP tool's refused or unreachable
+			// -16010, kCommErrIncompatibleRemote: the host TCP tool's refused or
+			// unreachable; -10021, a time-out, is this one's only while connecting
+			if error = -16010 or (error = -10021 and not connected) then begin
 				GetRoot():Notify(3, "Dock", "Could not connect to " & hostDockWhere &
 					". Check the address, and that the computer is waiting for the Newton.");
 				error := 0;

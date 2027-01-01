@@ -22,10 +22,13 @@ Network connection"; `docs/comms/ncx-backup.md` is the short guide).
   `callBeforeConnect` that answers nil gets the transport's own entry connected
   with, so to refuse, it never answers.
 - The Dock's message for a refused connection (kCommErrIncompatibleRemote) is
-  about an old desktop application; the connection puts its own `ConnectionDone`
-  on the endpoint for that one code.
+  about an old desktop application, and for one nobody answers it says only
+  that there was no response; the connection puts its own `ConnectionDone` on
+  the endpoint for those.
 - The host's TCP tool takes one Dock command at a time, so that a command sent
-  with the one before it is still seen by the idling docker.
+  with the one before it is still seen by the idling docker.  It reads no more
+  than it has looked at: a command arriving between the look and the read was
+  otherwise taken unseen (mended by reasoning; no test can show it).
 - `HostSockets.cpp`'s `HostSocketPeek` compiles for the ESP32; not compiled for
   Windows.
 - NOT YET: tried with the real NCX, or on a device.
@@ -52,6 +55,11 @@ was found with another desktop program:
   `comms.EzEndpointPipe`.
 - `tools/dock/ncx.py` stands in for NCX (`docs/comms/README.md`, "The desktop
   connection").
+- A command that comes with the one before it is read into the docker's pipe,
+  where `BytesAvailable` does not look (the ROM's): an idling Newton does not
+  see it.  Not seen in these sessions, but Einstein's notes have NCX sending
+  `pass` and the next command so (its TCP is cut at each `newtdock`).  NOT YET
+  done here (done since: the entry above).
 - NOT YET: tried with NCX on a device.
 
 ## 2026-12-25: The ink reader

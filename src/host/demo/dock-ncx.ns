@@ -1,8 +1,8 @@
 // The desktop connection over TCP, by the Dock's own "Network" connection
 // (comms/host/HostDock.ns): the Connection application's docker on an endpoint
 // of the 'inet service (comms/host/HostTCPTool.h), calling a desktop that
-// listens - NCX, played by
-// tools/dock/ncx.py, which gives its port in DOCK_PORT:
+// listens - NCX, played by tools/dock/ncx.py, which gives its port in
+// DOCK_PORT:
 //
 //   python tools/dock/ncx.py --spawn build/host/host/newton --display 320x480 \
 //       --erase --store dock-ncx.store --headless 150 --script src/host/demo/dock-ncx.ns
@@ -29,7 +29,7 @@ DefGlobalFn('DockNCXChange, func(soupName) begin
 	ids
 end);
 
-// the middle of the view with that text among a view's and its children's
+// the view with that text among a view's children, and theirs
 dockNCXFind := func(view, text) begin
 	if view.text and StrEqual(view.text, text) then return view;
 	foreach child in view:ChildViewFrames() do begin
