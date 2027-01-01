@@ -116,7 +116,7 @@ dbStart := func() begin
 				end));
 			end);
 		end,
-		func(next) call dbStops with ('away, true, "newton-re was left", next),
+		func(next) call dbStops with ('away, true, "newton-re was put into the background", next),
 		func(next) call dbStops with ('asleep, true, "went to sleep", next),
 		func(next) call dbStops with ('gone, true, "taken away", next),
 		func(next) call dbStops with ('broken, true, "went wrong", next),

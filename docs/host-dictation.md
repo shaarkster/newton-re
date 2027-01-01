@@ -34,13 +34,13 @@ what was said before the tap is still typed.  It listens on from one
 application to another.  (Over the cable, for tests: `adb shell input keyevent
 203`, Android's generic button 16, which no keyboard has.)
 
-It stops by itself, and says why once, when the app is left (Android's screen
-timeout included), the Newton sleeps, no phrase has been finished for 2
-minutes, the microphone is taken away, or the engine fails.  It does not start
-while the Newton is recording; a recording begun while it listens is silent,
-and the Newton says so.  While another app has the microphone Android may give
-silence: that is logged, and the two quiet minutes end it.  Speech holds off
-the Newton's sleep; silence does not.
+It stops by itself, and says why once, when the app goes into the background
+(the power button and Android's screen timeout included), the Newton sleeps, no
+phrase has been finished for 2 minutes, the microphone is taken away, or the
+engine fails. It does not start while the Newton is recording; a recording
+begun while it listens is silent, and the Newton says so. While another app has
+the microphone Android may give silence: that is logged, and the two quiet
+minutes end it. Speech holds off the Newton's sleep; silence does not.
 
 The button is a view of the root's just in front of the bar, no child of it,
 so packages may add and move the bar's icons.  It sits in what the bar leaves

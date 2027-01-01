@@ -427,7 +427,7 @@ DictationWords(DictationWhy why)
 {
 	switch (why)
 	{
-		case kWhyAway:			return "Dictation stopped: newton-re was left.";
+		case kWhyAway:			return "Dictation stopped: newton-re was put into the background.";
 		case kWhyAsleep:		return "Dictation stopped: the Newton went to sleep.";
 		case kWhyQuiet:			return "Dictation stopped: nothing heard for 2 minutes.";
 		case kWhyMicGone:		return "Dictation stopped: the microphone was taken away.";
