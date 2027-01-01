@@ -623,10 +623,11 @@ static std::mutex			gQueryLock;
 static MDNSQuery			gQuery HOST_LARGE_STATIC;
 
 // The question for a service's instances and what their answers leave out,
-// into gQuery.fState; the caller holds gQueryLock.  Addresses are asked for
-// only when wanted.  ==> 0: it could not be asked.
+// into gQuery.fState; the caller holds gQueryLock.  A printer's TXT record
+// and its host's address are asked for too; a desktop needs neither.
+// ==> 0: it could not be asked.
 static int
-Ask(const char* service, const struct sockaddr_in* one, int milliseconds, int addresses)
+Ask(const char* service, const struct sockaddr_in* one, int milliseconds, int printer)
 {
 	MDNSState& state = gQuery.fState;
 	unsigned char* query = gQuery.fQuery;
@@ -661,7 +662,7 @@ Ask(const char* service, const struct sockaddr_in* one, int milliseconds, int ad
 				MDNSInstance* instance = &state.fInstances[i];
 				if (!instance->fHaveSRV)
 					names[count] = instance->fName, types[count++] = kMDNS_SRV;
-				if (!instance->fHaveTXT)
+				if (printer && !instance->fHaveTXT)
 					names[count] = instance->fName, types[count++] = kMDNS_TXT;
 			}
 			if (count > 0)
@@ -671,7 +672,7 @@ Ask(const char* service, const struct sockaddr_in* one, int milliseconds, int ad
 					AskRound(s, &state, query, length, gQuery.fPacket, (int) sizeof(gQuery.fPacket), milliseconds / 3, one);
 			}
 			count = 0;
-			for (int i = 0; addresses && i < state.fInstanceCount && count < 64; i++)
+			for (int i = 0; printer && i < state.fInstanceCount && count < 64; i++)
 			{
 				MDNSInstance* instance = &state.fInstances[i];
 				int known = !instance->fHaveSRV;
@@ -1107,6 +1108,8 @@ int
 HostDNSSDDesktops(const char* askAt, int fresh, HostDNSSDDesktop* out, int room)
 {
 	std::lock_guard<std::mutex> hold(gLock);
+	if (fresh)
+		gDesktopCount = 0;
 	if (gLook == 1)
 		return -1;
 	if (gLook == 2 && !fresh)
@@ -1116,8 +1119,6 @@ HostDNSSDDesktops(const char* askAt, int fresh, HostDNSSDDesktop* out, int room)
 		gLook = 0;
 		return count;
 	}
-	if (fresh)
-		gDesktopCount = 0;
 	struct sockaddr_in one;
 	memset(&one, 0, sizeof(one));
 	unsigned a, b, c, d, port;

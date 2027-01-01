@@ -124,7 +124,7 @@ dnwLook := func() begin
 		func() begin
 			local rows := call dnwRows with ();
 			call dnwCheck with (call dnwHas with (rows, "Studio v2.1 (127.0.0.1)"), "a computer found, by name");
-			call dnwCheck with (call dnwHas with (rows, "Chris" & Chr(0x2019) & "s very long co... (127.0.0.1)"), "a long name, not ASCII, cut");
+			call dnwCheck with (call dnwHas with (rows, "Robin" & Chr(0x2019) & "s very long co... (127.0.0.1)"), "a long name, not ASCII, cut");
 			dnwHost.askAt := HostGetEnv("DOCK_LOOK_ONE");
 			call waitFor with ("dock-network: one gone",
 				func() begin local r := call dnwRows with (); r and Length(r) = 1 end,
@@ -154,24 +154,24 @@ dnwRefused := func()
 			call waitFor with ("dock-network: the Dock again",
 				func() call dnwFind with (dnwApp, "Connect"),
 				func() begin
-			RefreshViews();
-			call dnwTap with (call dnwFind with (dnwApp, "Connect"));
-			call waitFor with ("dock-network: the second try",
-				func() Length(dnwSaid) > 1 and not dnwApp.theEndpoint and not dnwApp.startingConnection,
-				func() begin
-					call dnwCheck with (Length(dnwSaid) = 2, "a second try, the same message");
-					// the slip twice, then the Dock closed with it open
-					dnwHost:EditAddress();
-					dnwHost:EditAddress();
-					call dnwCheck with (call dnwSlips with () = 1, "one address slip, however often asked");
-					dnwApp:CloseOpenWindows(nil);
-					call waitFor with ("dock-network: closed",
-						func() (call dnwSlips with ()) = 0,
-						func() begin
-							call dnwCheck with (true, "the slip closes with the Dock's");
-							call dnwLook with ();
-						end, 100);
-				end, 100);
+				RefreshViews();
+				call dnwTap with (call dnwFind with (dnwApp, "Connect"));
+				call waitFor with ("dock-network: the second try",
+					func() Length(dnwSaid) > 1 and not dnwApp.theEndpoint and not dnwApp.startingConnection,
+					func() begin
+						call dnwCheck with (Length(dnwSaid) = 2, "a second try, the same message");
+						// the slip twice, then the Dock closed with it open
+						dnwHost:EditAddress();
+						dnwHost:EditAddress();
+						call dnwCheck with (call dnwSlips with () = 1, "one address slip, however often asked");
+						dnwApp:CloseOpenWindows(nil);
+						call waitFor with ("dock-network: closed",
+							func() (call dnwSlips with ()) = 0,
+							func() begin
+								call dnwCheck with (true, "the slip closes with the Dock's");
+								call dnwLook with ();
+							end, 100);
+					end, 100);
 				end, 100);
 		end, 100);
 

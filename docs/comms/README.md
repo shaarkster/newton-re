@@ -428,6 +428,10 @@ Connect), `host.NewtonDockNetwork` and `.restart` (the list, the slip, a closed
 port, computers coming and going).  `tools/dock/mdnsstandin.py` announces on
 127.0.0.1 only; the slip is pointed at it by the host frame's `askAt`.
 
+NCX 3.1's `ncx-cli`, built on Linux, has backed up and restored by this
+connection, and on a Linux host the multicast question was answered by a
+stand-in.  NOT YET: the NCX application on a Mac, Android, Windows, a device.
+
 **A livelock seen under load (a host bug, fixed).** While the Connection
 application's docker was working - its world forked by `DoConnection`, or
 blocked in `Connect` reading from the desktop - a script that asked the

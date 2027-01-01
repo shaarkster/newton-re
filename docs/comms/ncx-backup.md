@@ -5,8 +5,10 @@ connection.  Docking this way is **not encrypted**: use it on a home network
 only.
 
 The steps below are those of NCX 3.0.2.  It has backed up and restored a
-newton that called it with the Dock TCP package; with the Network connection
-only a stand-in (`tools/dock/ncx.py`) has been used so far.
+newton that called it with the Dock TCP package.  By the Network connection,
+NCX 3.1's command-line tool (`ncx-cli`, built on Linux from NCX's source) has
+backed up and restored newton-re; the NCX application on a Mac has not been
+tried with it yet.
 
 1. Copy your store file somewhere safe first.
 2. On the Mac, open NCX.  If it shows an earlier backup, choose File > New:
@@ -21,9 +23,10 @@ only a stand-in (`tools/dock/ncx.py`) has been used so far.
 Things to know:
 
 - **Back up only one newton-re per Mac, for now.**  Every newton-re answers the
-  same serial number, and NCX 3.1's source names its backup file by it: two
-  would probably share a file, and NCX might then order deleted what the other
-  lacks.  Before trying with a test newton, move its backup file out of NCX's
+  same serial number, and NCX 3.1 names its backup file by it, so two share a
+  file.  Seen: the second's backup took 83 entries out of the first's file,
+  its own notes were not saved, and a meeting was deleted on the Newton without
+  asking.  Before trying with a test newton, move its backup file out of NCX's
   way.
 - After a connection ends, quit NCX and open it again before the next.
 - Do not press Backup or Sync with a Newton that lacks what the backup file

@@ -18,9 +18,11 @@ The "Network" connection's address slip lists the computers announcing
   in its source, `EthernetEndpoint.mm`), so it is found only while it waits.
 - `HostDNSSD.cpp`'s mDNS question now takes the service asked for; the printers'
   lookup is unchanged.  Desktops are looked for by that question alone.
-- Tried only against a stand-in on 127.0.0.1.  NOT YET: the real NCX, the
-  link's multicast path for desktops, Android, Windows; the T-Deck's two
-  changed sources compile, the board's build was not made.
+- Tried against a stand-in on 127.0.0.1 and, on a Linux host, one answering the
+  multicast question; NCX 3.1's `ncx-cli`, built on Linux, backed up and
+  restored by the Network connection.  NOT YET: the NCX application on a Mac,
+  Android, Windows, a device; the T-Deck's two changed sources compile, the
+  board's build was not made.
 
 ## 2027-01-01: The Dock's "Network" connection
 
@@ -44,7 +46,8 @@ Network connection"; `docs/comms/ncx-backup.md` is the short guide).
   otherwise taken unseen (mended by reasoning; no test can show it).
 - `HostSockets.cpp`'s `HostSocketPeek` compiles for the ESP32; not compiled for
   Windows.
-- NOT YET: tried with the real NCX, or on a device.
+- NOT YET: tried with the NCX application on a Mac (the entry above), or on a
+  device.
 
 ## 2027-01-01: Docking with NCX over TCP
 

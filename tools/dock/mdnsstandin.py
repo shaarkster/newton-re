@@ -65,7 +65,7 @@ def main():
     args = ap.parse_args()
     # (a name with a dot, and one not ASCII and longer than the slip shows)
     stays = ("Studio v2.1", 3679)
-    goes = ("Chris\u2019s very long computer name", 4000)
+    goes = ("Robin\u2019s very long computer name", 4000)
     env = dict(os.environ, DOCK_LOOK_TWO=announce([stays, goes]), DOCK_LOOK_ONE=announce([stays]),
                DOCK_LOOK_NONE=announce([]))
     sys.exit(subprocess.call(args.spawn, env=env))

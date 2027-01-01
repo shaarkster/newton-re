@@ -95,6 +95,7 @@
 		viewFlags: 580,
 		hostDockSlip: true,
 		found: nil,
+		shown: nil,
 		fresh: nil,
 		stepChildren: [
 			{_proto: @218, text: "Computer to dock with",				// protoStaticText
@@ -148,6 +149,7 @@
 			SetValue(:Child('address).entryLine, 'text, Clone(settings.address));
 			SetValue(:Child('port).entryLine, 'text, NumberStr(settings.port));
 			for i := 0 to 2 do :FoundRow(i):Hide();
+			shown := nil;
 			fresh := true;
 			:SetupIdle(100);
 		end,
@@ -158,6 +160,11 @@
 			fresh := nil;
 			if not computers then return 200;
 			found := computers;
+			// (the views are touched only on a change: a redraw costs on e-ink)
+			local list := "";
+			foreach c in computers do list := list & c.name & "\n" & c.address & "\n";
+			if shown and StrEqual(list, shown) then return 2000;
+			shown := list;
 			for i := 0 to 2 do
 				if i < Length(found) then begin
 					local name := found[i].name;
