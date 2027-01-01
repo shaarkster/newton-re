@@ -75,15 +75,18 @@ class NCXSession(DockSession):
             if cmd != b"helo":          # (the Newton's keep-alive)
                 return cmd, data
 
-    def write_joined(self, *commands):
+    def write_joined(self, *commands, held=0):
         """Commands (each a name and its data) sent in one piece, as a
-        desktop's TCP may send them: the Newton must take them one by one."""
+        desktop's TCP may send them: the Newton must take them one by one.
+        ==> a function sending the last `held` bytes, kept back until then."""
         link, frames = self.link, []
         self.link = argparse.Namespace(send=frames.append)
         for cmd, data in commands:
             self.write_command(cmd, data)
         self.link = link
-        link.send(b"".join(frames))
+        data = b"".join(frames)
+        link.send(data[:len(data) - held])
+        return lambda: link.send(data[len(data) - held:])
 
     def dres(self, cmd):
         """The 'dres' 0 that answers the command sent."""
@@ -144,8 +147,12 @@ class NCXSession(DockSession):
     def backup(self, since):
         """==> the entries sent, by id, and the ids of those that have not
         changed (None: the soup has not, 'ndir')."""
-        self.write_joined((b"ssou", (SOUP + "\0").encode("utf-16-be")), (b"stme", struct.pack(">I", since)))
+        # (the second command cut within its "newtdock": the rest of it only
+        # once the first is answered)
+        rest = self.write_joined((b"ssou", (SOUP + "\0").encode("utf-16-be")), (b"stme", struct.pack(">I", since)),
+                                 held=16)
         self.dres(b"ssou")
+        rest()
         self.expect(b"time")
         self.write_command(b"bksp", struct.pack(">I", 0x7fffffff))
         entries, ids, base = {}, set(), 0

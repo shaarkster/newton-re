@@ -32,17 +32,17 @@
 				'ilid  the link id, a long, -1 by default (accepted; the
 				       host's link is always up)
 
-				On the desktop connection (the client's first bytes are "newtdock") a read
-	stops before the next command the desktop sent, so that it is still in the
-	socket, and seen by 'sbav, when the command before has been answered.
-
-	and, as the serial tools do:
+				and, as the serial tools do:
 
 				'sbav  the bytes that have come and not been read, a ULong
 				       (SerialOptions.h; read only)
 
 				Anything else goes to TCommTool (the passive claim, the
 				service id, the transport info) and then to nobody.
+
+				On the desktop connection (the client's first bytes are "newtdock") a read
+				stops before the next command the desktop sent, so that it is still in the
+				socket, and seen by 'sbav, when the command before has been answered.
 
 	Host code for the NIE's TCP tool (no ROM counterpart).
 */
@@ -104,7 +104,7 @@ protected:
 	void				PollAccept();
 	void				PollPut();
 	void				PollGet();
-	size_t				BytesToNextCommand(size_t size);
+	size_t				BytesToNextCommand(UByte* bytes, size_t size);
 	void				PeerClosed();
 	static Boolean		CloseSocketProc(void* tool);
 

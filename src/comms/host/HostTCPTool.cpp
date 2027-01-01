@@ -371,27 +371,25 @@ THostTCPTool::GetBytesImmediate(CBufferList* clientBuffer, Size threshold)
 }
 
 
-// How many of the next size bytes (no more than kHostTCPReadSize) to take in
-// one go.  On the desktop connection, those before the next command: the
-// docker, idle, asks only the socket whether the desktop has spoken ('sbav), so
-// a command read into its pipe along with the one before would sit there unseen.
-// (The same text within a command's data only splits a read, as does the start
-// of it at the end of what has come.)
+// How many of the bytes that have come (no more than size) to take in one go,
+// bytes being room to look at them in.  On the desktop connection, those before
+// the next command: the docker, idle, asks only the socket whether the desktop
+// has spoken ('sbav), so a command read into its pipe along with the one before
+// would sit there unseen.  No more than were looked at, so that one arriving
+// meanwhile is not taken unseen.  (The same text within a command's data only
+// splits a read; a command of which only the start has come has the rest still
+// in the socket, and so is seen.)
 size_t
-THostTCPTool::BytesToNextCommand(size_t size)
+THostTCPTool::BytesToNextCommand(UByte* bytes, size_t size)
 {
-	UByte bytes[kHostTCPReadSize];
 	size_t got;
 	if (HostSocketPeek(fSocket, bytes, size, &got) != kHostSocketOK)
 		return size;		// (the receive will say why)
 	// (never at 0: that is the command being read)
-	for (size_t i = 1; i < got; i++)
-	{
-		size_t n = got - i < kDockCommandStartSize ? got - i : kDockCommandStartSize;
-		if (memcmp(bytes + i, kDockCommandStart, n) == 0)
+	for (size_t i = 1; i + kDockCommandStartSize <= got; i++)
+		if (memcmp(bytes + i, kDockCommandStart, kDockCommandStartSize) == 0)
 			return i;
-	}
-	return size;
+	return got;
 }
 
 
@@ -406,7 +404,7 @@ THostTCPTool::PollGet()
 			break;
 		size_t want = room < (Size) sizeof(bytes) ? room : sizeof(bytes);
 		if (fIsDock)
-			want = BytesToNextCommand(want);
+			want = BytesToNextCommand(bytes, want);
 		size_t got;
 		int result = HostSocketReceive(fSocket, bytes, want, &got);
 		if (result == kHostSocketWouldBlock)
