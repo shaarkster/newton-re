@@ -516,7 +516,8 @@ Where the binaries-to-text work left off (`docs/rom-free/README.md`,
   cannot install), V.42bis's internal-buffer mode, tests for 'islp' and
   'gpwd'.  A real NCX backs up and restores over TCP
   (`docs/comms/README.md`, "The desktop connection"); NOT YET tried: NCX over
-  localhost:3679, and with a newton on a device.
+  localhost:3679, with the Dock's "Network" connection, and with a newton on a
+  device.  Finding NCX on the network by itself is next.
 - armcpu: frames in a code binary; protocol parts through the CPU (every
   protocol part among the fixtures is the NIE's); a partly re-expressed
   package (NativeEntry's fast path goes straight into the binary); a

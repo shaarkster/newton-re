@@ -383,6 +383,36 @@ The order, each a verified piece:
    one - ctest `host.NewtonDockNCX`.  NCX 3.0.2 itself backed up and restored a
    newton so on 2027-01-01.
 
+### The Network connection
+
+newton-re's Dock has one line a MessagePad's has not: **Network**, which docks
+over TCP with a desktop that listens, with nothing to install
+(`ncx-backup.md` is the guide for NCX).
+
+- `comms/host/HostDock.ns` is built in like `HostLink.ns` and started after it
+  (`HostDockStart`).  It adds the line to the Dock's own list of added
+  connections (`GetDesktopConnTransports`, the System soup's `ConnTransports`)
+  under `|HostDock:newton-re|`, leaving any other package's line alone; the
+  Connection application is unchanged.  A new store's list is a read-only
+  frame, so it is copied before it is written to (the Dock TCP package needs a
+  restart there).
+- "Address" opens the slip that takes an IPv4 address and a port (3679 unless
+  changed), checked before they are kept in the System soup.
+- The connection is the host's `inet` endpoint, as above: no NIE link setup is
+  needed, and it connects only when Connect is tapped.  It is not encrypted.
+- To refuse (no address, or a machine that is not newton-re, where a restored
+  store has the line) `callBeforeConnect` says why and never answers: given nil
+  the Dock connects with the transport's own entry.
+- A connection refused or unreachable is kCommErrIncompatibleRemote, for which
+  the Dock speaks of an old desktop application; the line puts its own
+  `ConnectionDone` on the endpoint to say what happened.
+- The desktop may send two commands in one segment.  The TCP tool stops each
+  read before the next `newtdock`, so the second stays in the socket where
+  `sbav` counts it.
+
+ctests `host.NewtonDockNCX` (docks by tapping Connect), `host.NewtonDockNetwork`
+and `.restart` (the list, the slip, a closed port).
+
 **A livelock seen under load (a host bug, fixed).** While the Connection
 application's docker was working - its world forked by `DoConnection`, or
 blocked in `Connect` reading from the desktop - a script that asked the

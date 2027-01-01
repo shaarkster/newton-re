@@ -1,0 +1,30 @@
+# Backing up with Newton Connection for Mac OS X (NCX)
+
+newton-re docks with NCX over your network by the Dock's **Network**
+connection.  Docking this way is **not encrypted**: use it on a home network
+only.
+
+The steps below are those of NCX 3.0.2.  It has backed up and restored a
+newton that called it with the Dock TCP package; with the Network connection
+only a stand-in (`tools/dock/ncx.py`) has been used so far.
+
+1. Copy your store file somewhere safe first.
+2. On the Mac, open NCX.  If it shows an earlier backup, choose File > New:
+   it waits for a Newton only in a new window.
+3. On newton-re, open Dock from Extras and choose **Network** under "Connect
+   via".
+4. Tap **Address**, give the Mac's IP address (port 3679 unless you changed
+   it), and tap **Save**.
+5. Tap **Connect**, then press Backup or Restore in NCX.
+
+Things to know:
+
+- After a connection ends, quit NCX and open it again before the next.
+- Do not press Backup or Sync with a Newton that lacks what the backup file
+  holds (an empty one, say): restore it first.
+- A restore brings back the Internet setups before the preference that says
+  which is the default.  If a restore is cut off, networking through the NIE
+  may say "No link setup is defined": choose the setup again in Internet
+  Setup.  The Network connection does not use it.
+- The Network line is in the Newton's System soup, so a backup carries it.  On
+  a machine that is not newton-re it only says that it cannot connect.

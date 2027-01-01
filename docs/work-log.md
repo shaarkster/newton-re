@@ -9,6 +9,27 @@ have been done (a newer entry, or the subsystem's own page under
 work; this log is how and in what order they came to be, with the host
 bugs and ROM bugs found on the way.
 
+## 2027-01-01: The Dock's "Network" connection
+
+newton-re docks over TCP with nothing to install (`docs/comms/README.md`, "The
+Network connection"; `docs/comms/ncx-backup.md` is the short guide).
+
+- `comms/host/HostDock.ns`, built in like `HostLink.ns`, adds the line to the
+  Dock's transports and its "Address" slip.  The Connection application is
+  unchanged.
+- Two things the ROM's Dock does that shaped it: a new store's list of added
+  transports is a read-only frame (copied before it is written to), and a
+  `callBeforeConnect` that answers nil gets the transport's own entry connected
+  with, so to refuse, it never answers.
+- The Dock's message for a refused connection (kCommErrIncompatibleRemote) is
+  about an old desktop application; the connection puts its own `ConnectionDone`
+  on the endpoint for that one code.
+- The host's TCP tool takes one Dock command at a time, so that a command sent
+  with the one before it is still seen by the idling docker.
+- `HostSockets.cpp`'s `HostSocketPeek` compiles for the ESP32; not compiled for
+  Windows.
+- NOT YET: tried with the real NCX, or on a device.
+
 ## 2027-01-01: Docking with NCX over TCP
 
 NCX 3.0.2 backs up and restores a newton that calls it with the Dock TCP
@@ -31,11 +52,6 @@ was found with another desktop program:
   `comms.EzEndpointPipe`.
 - `tools/dock/ncx.py` stands in for NCX (`docs/comms/README.md`, "The desktop
   connection").
-- A command that comes with the one before it is read into the docker's pipe,
-  where `BytesAvailable` does not look (the ROM's): an idling Newton does not
-  see it.  Not seen in these sessions, but Einstein's notes have NCX sending
-  `pass` and the next command so (its TCP is cut at each `newtdock`).  NOT YET
-  done here.
 - NOT YET: tried with NCX on a device.
 
 ## 2026-12-25: The ink reader
