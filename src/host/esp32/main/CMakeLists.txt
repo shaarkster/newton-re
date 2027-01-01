@@ -168,6 +168,13 @@ set(NAME gHostLinkSource)
 include(${NEWTON_SRC}/cmake/EmbedText.cmake)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${INPUT})
 target_sources(${COMPONENT_LIB} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/HostLinkSource.cpp)
+# comms/host/HostDock.ns, the Dock's Network connection, the same way
+set(INPUT ${NEWTON_SRC}/comms/host/HostDock.ns)
+set(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/HostDockSource.cpp)
+set(NAME gHostDockSource)
+include(${NEWTON_SRC}/cmake/EmbedText.cmake)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${INPUT})
+target_sources(${COMPONENT_LIB} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/HostDockSource.cpp)
 # comms/host/HostCell.ns, the 4G module's telephone provider, the same way
 set(INPUT ${NEWTON_SRC}/comms/host/HostCell.ns)
 set(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/HostCellSource.cpp)

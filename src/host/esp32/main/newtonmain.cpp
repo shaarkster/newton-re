@@ -428,6 +428,7 @@ static void
 DevicePreMain(void)
 {
 	HostLinkStart();
+	HostDockStart();					// (comms/host/HostLink.h: the Dock's "Network" connection)
 	HostCellProviderStart();			// (the 4G module, for the Phone transport: comms/host/HostCellProvider.h)
 	HostMeshAppStart();					// (the LoRa radio's mesh node, for the Mesh application: comms/host/HostMeshApp.h)
 	HostInstallIPPPrinters();			// (print/host/HostIPP.h: the network's IPP printers, in the Print slip and the Network Printers panel; no PNG host printer on the board)

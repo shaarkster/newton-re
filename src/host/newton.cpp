@@ -763,6 +763,7 @@ NewtonPreMain(void)
 	HostInstallPackageGlobal();
 	HostInstallOrientationGlobal();
 	HostLinkStart();
+	HostDockStart();					// (comms/host/HostLink.h: the Dock's "Network" connection)
 	HostCellProviderStart();			// (comms/host/HostCellProvider.h: the cellular module, when there is one, for the Phone transport)
 	HostMailStart();					// (host/HostMailNatives.h: the Mail transport, SMTP, and its preferences panel)
 	HostMeshAppStart();					// (comms/host/HostMeshApp.h: the Mesh application, when there is a mesh node)

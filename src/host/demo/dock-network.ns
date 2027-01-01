@@ -1,0 +1,55 @@
+// The Dock's "Network" connection in its list (comms/host/HostDock.ns), on a
+// new store: beside another package's line, what it takes for an address, and
+// what it does where there is no newton-re.  ctest host.NewtonDockNetwork.
+
+HostInclude("common.ns");
+
+dnwApp := GetRoot().Connection;
+dnwKey := '|HostDock:newton-re|;
+dnwCheck := func(ok, what) Print("dock-network: " & (if ok then "" else "FAILED: ") & what);
+
+dnwHas := func(names, name) begin
+	local found := nil;
+	foreach n in names do if StrEqual(n, name) then found := true;
+	found
+end;
+
+dnwHost := GetGlobalVar('|HostDock:host|);
+dnwEntry := GetDesktopConnTransports().transports.(dnwKey);
+call dnwCheck with (dnwEntry and StrEqual(dnwEntry.name, "Network"), "the line is there at the first start");
+
+// another's line, added as Dock TCP's package adds its own
+RegDesktopConnTransport('|TCP:stand-in|, {name: "TCP/IP"});
+dnwHost:Start();
+dnwLines := GetDesktopConnTransports().transports;
+call dnwCheck with (dnwLines.(dnwKey) and dnwLines.('|TCP:stand-in|) and Length(dnwLines) = 2, "both lines, each by itself");
+
+dnwApp:Open();
+// (the "Connect via" picker of the connection settings)
+dnwNames := dnwApp.desktopConnection.conntype.labelCommands;
+call dnwCheck with (call dnwHas with (dnwNames, "Network") and call dnwHas with (dnwNames, "TCP/IP"), "Connect via offers both");
+
+foreach bad in ["", "1.2.3", "1.2.3.4.5", "256.0.0.1", "1..2.3", "a.b.c.d", "1.2.3.4 "] do
+	if dnwHost:SetAddress(bad, 3679) then call dnwCheck with (nil, "took the address " & bad);
+call dnwCheck with (not dnwHost:SetAddress("10.0.0.1", 0) and not dnwHost:SetAddress("10.0.0.1", 65536), "no port outside 1 to 65535");
+call dnwCheck with (dnwHost:SetAddress("192.168.0.255", 65535) and dnwHost:Settings().port = 65535, "a good address kept");
+
+// the messages, caught
+dnwSaid := [];
+GetRoot().Notify := func(level, title, text) AddArraySlot(dnwSaid, text);
+dnwAnswers := 0;
+dnwAnswer := func(options) dnwAnswers := dnwAnswers + 1;
+
+dnwHost:Settings().address := "";
+dnwEntry:callBeforeConnect(dnwEntry, dnwAnswer);
+call dnwCheck with (dnwAnswers = 0 and Length(dnwSaid) = 1, "no address: a message, no connection");
+
+// a machine without newton-re, where a restored store has the line
+DefGlobalVar('|HostDock:host|, nil);
+dnwEntry:callBeforeConnect(dnwEntry, dnwAnswer);
+call dnwCheck with (dnwAnswers = 0 and Length(dnwSaid) = 2, "elsewhere: a message, no connection");
+// and what is stored carries none of newton-re with it
+call dnwCheck with (not dnwEntry.callBeforeConnect.argFrame, "the stored function is its own");
+
+Print("dock-network: done");
+HostQuit();

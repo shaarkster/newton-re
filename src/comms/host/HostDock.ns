@@ -1,0 +1,96 @@
+// newton-re's own "Network" connection for the Dock (comms/host/HostLink.h,
+// HostDockStart): docking over TCP with a desktop that listens, as Newton
+// Connection for Mac OS X does, with nothing to install.  The host's TCP tool
+// (the 'inet service, comms/host/HostTCPTool.h) carries it.  Compiled into the
+// host (HostDockSource.cpp, src/cmake/EmbedText.cmake) and evaluated at boot;
+// it answers the frame kept in the global HostDock:host.
+//
+// DEVIATION (docs/comms/README.md, "The desktop connection"): no Newton had
+// this connection built in.  It uses the Dock's own way of adding one, the
+// transports in its preferences (GetDesktopConnTransports, the System soup's
+// ConnTransports), so the Connection application is unchanged.  The entry has
+// a name of its own and leaves any other package's alone.
+
+{
+	// what the Dock's list keeps.  It is in the store, so a backup takes it to
+	// other machines: there it only says that it cannot connect.  (To refuse,
+	// callBeforeConnect never answers: the Dock takes a nil answer to mean
+	// the entry itself.)
+	transport: {
+		name: "Network",
+		version: 1,
+		callBeforeConnect: func(options, answer)
+		begin
+			local host := GetGlobalVar('|HostDock:host|);
+			if host then
+				host:Prepare(answer)
+			else
+				GetRoot():Notify(3, "Dock", "The Network connection works only with newton-re. Choose another one.");
+		end,
+	},
+
+	// the address and port typed, kept in the System soup
+	Settings: func() GetAppPrefs('|HostDock:host|, '{tag: "HostDock:host", address: "", port: 3679}),
+
+	// a dotted IPv4 address as its four bytes; nil when it is not one
+	Bytes: func(text)
+	begin
+		local bytes := [];
+		local value := nil;
+		if not IsString(text) or StrLen(text) > 15 then return nil;
+		for i := 0 to StrLen(text) do begin
+			local code := if i < StrLen(text) then Ord(text[i]) else 46;	// (46: a dot, to close the last)
+			if code >= 48 and code <= 57 then
+				value := (if value then value * 10 else 0) + code - 48
+			else if code = 46 and value and value <= 255 then begin
+				AddArraySlot(bytes, value);
+				value := nil;
+			end else
+				return nil;
+		end;
+		if Length(bytes) = 4 then bytes;
+	end,
+
+	// the address and port kept, if they can be; answers whether they were
+	SetAddress: func(address, port)
+	begin
+		if not :Bytes(address) or not IsInteger(port) or port < 1 or port > 65535 then return nil;
+		local settings := :Settings();
+		settings.address := Clone(address);
+		settings.port := port;
+		EntryChangeXmit(settings, '|HostDock:host|);
+		true;
+	end,
+
+	// the endpoint's options for the address kept, given to answer
+	Prepare: func(answer)
+	begin
+		local settings := :Settings();
+		local bytes := :Bytes(settings.address);
+		if not bytes then
+			GetRoot():Notify(3, "Dock", "Give the computer's address first.")
+		else
+			call answer with ({
+				connectTimeout: 30,
+				list: [
+					{label: "inet", type: 'service, opCode: 512},
+					{label: "itrs", type: 'option, opCode: 512,
+					 data: {arglist: [bytes, settings.port], typelist: ['struct, ['array, 'byte, 4], 'short]}}],
+				openOptions: func() list,
+			});
+	end,
+
+	// the line added to the Dock's list, or brought up to date
+	Start: func()
+	begin
+		local prefs := GetDesktopConnTransports();
+		local key := '|HostDock:newton-re|;
+		if HasSlot(prefs.transports, key) and prefs.transports.(key).version = transport.version then
+			return nil;
+		// (a new store's list is the read-only frame of the default)
+		if IsReadOnly(prefs.transports) then
+			prefs.transports := Clone(prefs.transports);
+		prefs.transports.(key) := DeepClone(transport);
+		EntryChangeXmit(prefs, '|HostDock:host|);
+	end,
+}

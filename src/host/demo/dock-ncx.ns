@@ -1,6 +1,7 @@
-// The desktop connection over TCP, as the Dock TCP package makes it: the
-// Connection application's docker on an endpoint of the 'inet service
-// (comms/host/HostTCPTool.h), calling a desktop that listens - NCX, played by
+// The desktop connection over TCP, by the Dock's own "Network" connection
+// (comms/host/HostDock.ns): the Connection application's docker on an endpoint
+// of the 'inet service (comms/host/HostTCPTool.h), calling a desktop that
+// listens - NCX, played by
 // tools/dock/ncx.py, which gives its port in DOCK_PORT:
 //
 //   python tools/dock/ncx.py --spawn build/host/host/newton --display 320x480 \
@@ -28,20 +29,23 @@ DefGlobalFn('DockNCXChange, func(soupName) begin
 	ids
 end);
 
-// connects, and calls andThen when the link has gone and the application has
-// put its slips away
+// the middle of the view with that text among a view's and its children's
+dockNCXFind := func(view, text) begin
+	if view.text and StrEqual(view.text, text) then return view;
+	foreach child in view:ChildViewFrames() do begin
+		local found := call dockNCXFind with (child, text);
+		if found then return found;
+	end;
+	nil
+end;
+
+// The Newton's owner: the computer's address given, Dock opened with the
+// Network connection chosen, and Connect tapped; andThen is called when the
+// link has gone and the application has put its slips away.
 dockNCXOnce := func(andThen) begin
-	dockNCXApp:Open();						// (its slips are closed only when it is open)
-	dockNCXApp:SetupEndpoint();
-	dockNCXApp.startingConnection := true;
-	@8269:OpenForSync(dockNCXApp:PasswordRead(), {
-		connectTimeout: 100,
-		openOptions: func() [
-			{label: "inet", type: 'service, opCode: 512},
-			{label: "itrs", type: 'option, opCode: 512,
-			 data: {arglist: [[127, 0, 0, 1], Floor(StringToNumber(HostGetEnv("DOCK_PORT")))],
-			        typelist: ['struct, ['array, 'byte, 4], 'short]}}],
-	}, dockNCXApp.theEndpoint, nil);
+	dockNCXApp:Open();
+	local button := (call dockNCXFind with (dockNCXApp, "Connect")):GlobalBox();
+	call tapAt with ((button.left + button.right) div 2, (button.top + button.bottom) div 2);
 	call waitFor with ("dock-ncx: the connection",
 		func() dockNCXApp.theEndpoint and dockNCXApp.theEndpoint.connected,
 		func() begin
@@ -54,6 +58,10 @@ dockNCXOnce := func(andThen) begin
 				end, 200);
 		end, 100);
 end;
+
+if not GetGlobalVar('|HostDock:host|):SetAddress("127.0.0.1", Floor(StringToNumber(HostGetEnv("DOCK_PORT")))) then
+	Print("dock-ncx: FAILED: the address was refused");
+dockNCXApp:ConnectionPrefsWrite('type, '|HostDock:newton-re|);
 
 call dockNCXOnce with (func()
 	call dockNCXOnce with (func() begin

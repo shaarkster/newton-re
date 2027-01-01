@@ -24,4 +24,8 @@
 // PreMain hook).
 void	HostLinkStart(void);
 
+// HostDock.ns likewise, kept in HostDock:host: the Dock's "Network"
+// connection added to its list.
+void	HostDockStart(void);
+
 #endif
